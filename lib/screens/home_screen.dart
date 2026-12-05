@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../models/permissions.dart';
 import '../models/tuc.dart';
+import '../models/user_account.dart';
 import '../providers/auth_provider.dart';
 import '../providers/survey_provider.dart';
 import '../providers/tuc_provider.dart';
