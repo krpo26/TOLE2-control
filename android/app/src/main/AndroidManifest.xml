@@ -1,5 +1,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Necesario para el respaldo en Google Drive. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+
+    <!-- Notificaciones (Android 13+), reinicio del celular y vibración. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+
+    <!-- Elegir el logo desde la galería (selector del sistema, sin
+         permiso de lectura de fotos). -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+
     <!-- allowBackup=false: la base de datos de la app NO se copia a la
          nube de Google ni se puede extraer con adb backup. -->
     <application

@@ -50,7 +50,7 @@ class _SetupScreenState extends State<SetupScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Center(child: AppLogo(size: 80)),
+                  const Center(child: AppLogo(height: 80)),
                   const SizedBox(height: 12),
                   const Text(kAppTitle,
                       textAlign: TextAlign.center,

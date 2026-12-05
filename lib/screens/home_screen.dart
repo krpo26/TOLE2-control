@@ -8,16 +8,22 @@ import '../models/user_account.dart';
 import '../providers/auth_provider.dart';
 import '../providers/survey_provider.dart';
 import '../providers/tuc_provider.dart';
+import '../services/drive_backup_service.dart';
+import '../services/notification_service.dart';
 import '../utils/constants.dart';
+import '../widgets/app_logo.dart';
 import '../widgets/common.dart';
 import '../widgets/survey_header.dart';
+import 'admin/app_logos_screen.dart';
 import 'admin/audit_log_screen.dart';
+import 'admin/backup_screen.dart';
 import 'admin/user_management_screen.dart';
 import 'auth/change_password_screen.dart';
+import 'notification_settings_screen.dart';
 import 'tuc/tuc_form_dialog.dart';
 import 'tuc/tuc_view.dart';
 
-enum _MenuAction { password, users, audit, logout }
+enum _MenuAction { password, notifications, users, audit, backup, logos, logout }
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -26,12 +32,37 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  /// Si el admin conectó una cuenta de Drive, sube un respaldo nuevo
+  /// (como máximo cada 15 minutos). Los usuarios comunes no hacen nada.
+  void _autoBackup() {
+    if (context.read<AuthProvider>().isAdmin) {
+      DriveBackupService.instance.autoSync();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _autoBackup();
+      NotificationService.instance.checkForCurrentUser();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _autoBackup();
+      NotificationService.instance.checkForCurrentUser();
       context.read<TucProvider>().load();
       context.read<SurveyProvider>().load(context.read<AuthProvider>().username);
     });
@@ -43,6 +74,16 @@ class _HomeScreenState extends State<HomeScreen> {
         Navigator.push(context,
             MaterialPageRoute(builder: (_) => const ChangePasswordScreen()));
         break;
+      case _MenuAction.notifications:
+        Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => const NotificationSettingsScreen()));
+        break;
+      case _MenuAction.logos:
+        Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const AppLogosScreen()));
+        break;
       case _MenuAction.users:
         Navigator.push(context,
             MaterialPageRoute(builder: (_) => const UserManagementScreen()));
@@ -50,6 +91,10 @@ class _HomeScreenState extends State<HomeScreen> {
       case _MenuAction.audit:
         Navigator.push(context,
             MaterialPageRoute(builder: (_) => const AuditLogScreen()));
+        break;
+      case _MenuAction.backup:
+        Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const BackupScreen()));
         break;
       case _MenuAction.logout:
         final ok = await confirmDialog(context,
@@ -73,7 +118,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(kAppTitle),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AppLogo(height: 30, kind: AppLogoKind.interfaceTop),
+            const SizedBox(width: 8),
+            const Flexible(
+                child: Text(kAppTitle, overflow: TextOverflow.ellipsis)),
+          ],
+        ),
         actions: [
           PopupMenuButton<_MenuAction>(
             onSelected: _onMenu,
@@ -89,6 +142,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: ListTile(
                       leading: Icon(Icons.lock_outline),
                       title: Text('Cambiar contraseña'))),
+              const PopupMenuItem(
+                  value: _MenuAction.notifications,
+                  child: ListTile(
+                      leading: Icon(Icons.notifications_outlined),
+                      title: Text('Notificaciones'))),
               if (auth.isAdmin) ...const [
                 PopupMenuItem(
                     value: _MenuAction.users,
@@ -100,6 +158,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: ListTile(
                         leading: Icon(Icons.history),
                         title: Text('Historial de cambios'))),
+                PopupMenuItem(
+                    value: _MenuAction.backup,
+                    child: ListTile(
+                        leading: Icon(Icons.cloud_sync_outlined),
+                        title: Text('Respaldo y exportación'))),
+                PopupMenuItem(
+                    value: _MenuAction.logos,
+                    child: ListTile(
+                        leading: Icon(Icons.image_outlined),
+                        title: Text('Logos de la app'))),
               ],
               const PopupMenuItem(
                   value: _MenuAction.logout,

@@ -297,4 +297,45 @@ class DatabaseHelper {
         await db.query('audit_logs', orderBy: 'date DESC', limit: limit);
     return rows.map(AuditLog.fromMap).toList();
   }
+
+  // ------------------------- Respaldo / restauración -----------------------
+
+  /// Tablas que forman parte del respaldo, en orden de inserción
+  /// (primero las "padre").
+  static const List<String> backupTables = [
+    'users',
+    'tucs',
+    'fuel_logs',
+    'mileage_logs',
+    'novelties',
+    'audit_logs',
+  ];
+
+  Future<Map<String, List<Map<String, Object?>>>> exportAllTables() async {
+    final db = await database;
+    final out = <String, List<Map<String, Object?>>>{};
+    for (final t in backupTables) {
+      final rows = await db.query(t);
+      out[t] = rows.map((r) => Map<String, Object?>.from(r)).toList();
+    }
+    return out;
+  }
+
+  /// Reemplaza TODOS los datos por los del respaldo, dentro de una
+  /// transacción: si algo falla, no se pierde nada.
+  Future<void> replaceAllTables(Map<String, dynamic> tables) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      for (final t in backupTables.reversed) {
+        await txn.delete(t);
+      }
+      for (final t in backupTables) {
+        final rows = tables[t];
+        if (rows is! List) continue;
+        for (final row in rows) {
+          await txn.insert(t, Map<String, Object?>.from(row as Map));
+        }
+      }
+    });
+  }
 }

@@ -64,6 +64,12 @@ workflows:
           fi
           echo ">>> Reintentando sin la validación de versiones..."
           flutter build apk --release --build-number=$BUILD_NUM --android-skip-build-dependency-validation 2>&1 | tee /tmp/build2.log
+      - name: Mostrar firma del APK (SHA-1 para Google Drive)
+        script: |
+          cd $APP_DIR
+          APK=$(ls build/app/outputs/flutter-apk/*release*.apk | head -n 1)
+          echo "APK: $APK"
+          keytool -printcert -jarfile "$APK" | grep -E "Owner|SHA1|SHA256"
     artifacts:
       - build/app/outputs/flutter-apk/*.apk
       - relevamiento_tuc/build/app/outputs/flutter-apk/*.apk

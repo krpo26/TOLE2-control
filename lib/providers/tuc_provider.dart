@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
@@ -7,6 +9,7 @@ import '../models/novelty.dart';
 import '../models/tuc.dart';
 import '../services/audit_service.dart';
 import '../services/database_helper.dart';
+import '../services/notification_service.dart';
 import '../utils/formatters.dart';
 
 /// Estado de los TUC y de sus cargas de combustible, kilometrajes y
@@ -300,6 +303,13 @@ class TucProvider extends ChangeNotifier {
         entityType: 'Novedad',
         entityLabel: _labelOf(tucId));
     await loadTuc(tucId);
+    if (existing == null) {
+      unawaited(NotificationService.instance.notifyNoveltySaved(
+        tucLabel: _labelOf(tucId),
+        isRepeat: saved.isRepeat,
+        detail: saved.detail,
+      ));
+    }
     return saved;
   }
 
