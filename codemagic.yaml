@@ -1,0 +1,69 @@
+workflows:
+  android-apk:
+    name: RELEVAMIENTO TUC - Android APK
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      # Misma versión de Flutter / Java que Parque Automotor (el proyecto
+      # está armado para Gradle 8.14, AGP 8.11.1, Kotlin 2.2.20).
+      flutter: 3.47.4
+      java: 17
+      # Grupo de variables seguras (Codemagic → Environment variables →
+      # grupo "keystore_credentials"):
+      #   CM_KEYSTORE            → la keystore .jks codificada en base64
+      #   CM_KEYSTORE_PASSWORD   → contraseña de la keystore
+      #   CM_KEY_ALIAS           → alias de la clave
+      #   CM_KEY_PASSWORD        → contraseña de la clave
+      groups:
+        - keystore_credentials
+      vars:
+        PACKAGE_NAME: "com.relevamientotuc.app"
+    scripts:
+      - name: Ubicar proyecto Flutter
+        script: |
+          if [ -f "$CM_BUILD_DIR/pubspec.yaml" ]; then
+            APP_DIR="$CM_BUILD_DIR"
+          elif [ -f "$CM_BUILD_DIR/relevamiento_tuc/pubspec.yaml" ]; then
+            APP_DIR="$CM_BUILD_DIR/relevamiento_tuc"
+          else
+            echo "ERROR: no se encontró pubspec.yaml"; exit 1
+          fi
+          echo "APP_DIR=$APP_DIR" >> $CM_ENV
+          echo "Proyecto Flutter en: $APP_DIR"
+      - name: Preparar firma de release
+        script: |
+          cd $APP_DIR
+          if [ -n "$CM_KEYSTORE" ]; then
+            echo "$CM_KEYSTORE" | base64 --decode > $APP_DIR/android/app/relevamientotuc-release.keystore.jks
+            cat > $APP_DIR/android/key.properties <<EOF2
+          storePassword=$CM_KEYSTORE_PASSWORD
+          keyPassword=$CM_KEY_PASSWORD
+          keyAlias=$CM_KEY_ALIAS
+          storeFile=$APP_DIR/android/app/relevamientotuc-release.keystore.jks
+          EOF2
+          else
+            echo "ERROR: falta CM_KEYSTORE (grupo keystore_credentials). Sin la keystore propia el APK no se puede instalar como actualización."
+            exit 1
+          fi
+      - name: Obtener dependencias
+        script: |
+          cd $APP_DIR
+          flutter pub get
+      - name: Tests
+        script: |
+          cd $APP_DIR
+          flutter test
+      - name: Compilar APK release
+        script: |
+          #!/usr/bin/env bash
+          cd $APP_DIR
+          BUILD_NUM=$(date +%s)
+          set -o pipefail
+          if flutter build apk --release --build-number=$BUILD_NUM 2>&1 | tee /tmp/build1.log; then
+            exit 0
+          fi
+          echo ">>> Reintentando sin la validación de versiones..."
+          flutter build apk --release --build-number=$BUILD_NUM --android-skip-build-dependency-validation 2>&1 | tee /tmp/build2.log
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk
+      - relevamiento_tuc/build/app/outputs/flutter-apk/*.apk

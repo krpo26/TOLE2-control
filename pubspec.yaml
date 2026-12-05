@@ -1,0 +1,42 @@
+name: relevamiento_tuc
+description: "Relevamiento de TUC: combustible, kilometraje y novedades, con administrador y usuarios."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.6
+
+  # Manejo de estado (igual que Parque Automotor)
+  provider: ^6.1.2
+
+  # Persistencia local (offline-first)
+  sqflite: ^2.3.3+1
+  path: ^1.9.0
+
+  # Fechas y números
+  intl: ">=0.19.0 <1.0.0"
+
+  # Identificadores únicos
+  uuid: ^4.4.0
+
+  # Sesión segura + hash de contraseñas
+  flutter_secure_storage: ^9.2.2
+  crypto: ^3.0.5
+
+  # Datos del relevamiento en curso (quién releva / dónde)
+  shared_preferences: ^2.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
