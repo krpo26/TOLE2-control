@@ -69,7 +69,10 @@ workflows:
           cd $APP_DIR
           APK=$(ls build/app/outputs/flutter-apk/*release*.apk | head -n 1)
           echo "APK: $APK"
-          keytool -printcert -jarfile "$APK" | grep -E "Owner|SHA1|SHA256"
+          keytool -list -v \
+            -keystore android/app/relevamientotuc-release.keystore.jks \
+            -alias "$CM_KEY_ALIAS" \
+            -storepass "$CM_KEYSTORE_PASSWORD" | grep -E "Owner|SHA1|SHA256" || true
     artifacts:
       - build/app/outputs/flutter-apk/*.apk
       - relevamiento_tuc/build/app/outputs/flutter-apk/*.apk
