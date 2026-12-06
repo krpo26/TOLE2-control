@@ -1,11 +1,8 @@
 /// Una novedad / detalle / observación de un TUC.
 ///
-/// Cada novedad queda registrada. Al agregarla se compara con las ya
-/// registradas de ese mismo TUC:
-/// - NUEVO: es un detalle que todavía no estaba cargado.
-/// - VIEJO: ya existía un detalle igual o muy parecido; se registra
-///   igual (queda constancia de que sigue pasando) y se enlaza con la
-///   primera vez ([firstId]).
+/// Al cargarla se compara con las ya registradas de ese mismo TUC y NO se
+/// permiten repetidas (igual o muy parecida). [isRepeat] / [firstId] solo
+/// quedan en las novedades viejas cargadas antes de este control.
 class Novelty {
   final String id;
   final String tucId;
@@ -126,5 +123,19 @@ class NoveltyMatcher {
       if (isSimilar(text, n.detail)) return n;
     }
     return null;
+  }
+
+  /// Devuelve la novedad ya cargada que repite a [text], o null si se
+  /// puede guardar. Al editar ([editing]) se compara contra todas las
+  /// demás, y si el detalle no cambió no se considera repetido.
+  static Novelty? findDuplicate(
+    String text,
+    List<Novelty> existing, {
+    Novelty? editing,
+  }) {
+    if (editing != null && normalize(editing.detail) == normalize(text)) {
+      return null;
+    }
+    return findSimilar(text, existing, excludeId: editing?.id);
   }
 }

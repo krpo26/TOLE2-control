@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../services/cloud_ids.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/permissions.dart';
@@ -33,7 +35,10 @@ class _UserFormScreenState extends State<UserFormScreen> {
   void initState() {
     super.initState();
     _userCtrl = TextEditingController(text: widget.user?.username ?? '');
-    _perms = {...?widget.user?.permissions};
+    _perms = {
+      for (final p in kPermissionDefs)
+        if (widget.user?.can(p.key) ?? false) p.key,
+    };
     _active = widget.user?.active ?? true;
   }
 
@@ -117,9 +122,15 @@ class _UserFormScreenState extends State<UserFormScreen> {
  border: const OutlineInputBorder(),
                     labelText: 'Usuario',
                     prefixIcon: Icon(Icons.person_outline)),
-                validator: (v) => (v == null || v.trim().length < 3)
-                    ? 'Mínimo 3 caracteres'
-                    : null,
+                validator: (v) {
+                  if (v == null || v.trim().length < 3) {
+                    return 'Mínimo 3 caracteres';
+                  }
+                  if (CloudIds.usernameTooLong(v)) {
+                    return 'Máximo ${CloudIds.maxUsernameBytes} caracteres';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -164,25 +175,36 @@ class _UserFormScreenState extends State<UserFormScreen> {
                       ?.copyWith(fontWeight: FontWeight.bold)),
               const SizedBox(height: 4),
               Text(
+                'Cargar = agregar datos nuevos. Modificar = corregir los ya cargados. '
                 'Sin nada tildado, el usuario solo puede ver la información. '
-                'Eliminar datos es solo del administrador.',
+                'Eliminar datos y crear usuarios o contraseñas es solo del administrador.',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.outline),
               ),
-              for (final p in kPermissionDefs)
+              for (var i = 0; i < kPermissionDefs.length; i++) ...[
+                if (i == 0 || kPermissionDefs[i].group != kPermissionDefs[i - 1].group)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12, bottom: 2),
+                    child: Text(kPermissionDefs[i].group,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleSmall
+                            ?.copyWith(fontWeight: FontWeight.bold)),
+                  ),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text(p.label),
-                  subtitle: Text(p.description),
-                  value: _perms.contains(p.key),
+                  title: Text(kPermissionDefs[i].label),
+                  subtitle: Text(kPermissionDefs[i].description),
+                  value: _perms.contains(kPermissionDefs[i].key),
                   onChanged: (v) => setState(() {
                     if (v == true) {
-                      _perms.add(p.key);
+                      _perms.add(kPermissionDefs[i].key);
                     } else {
-                      _perms.remove(p.key);
+                      _perms.remove(kPermissionDefs[i].key);
                     }
                   }),
                 ),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: 8),
                 Text(_error!,

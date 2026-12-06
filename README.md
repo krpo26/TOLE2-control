@@ -7,20 +7,34 @@ contraseñas con PBKDF2, sesión en almacenamiento seguro, build en Codemagic).
 
 ## Cómo se usa
 
-1. **Primer uso:** se crea el usuario ADMINISTRADOR.
-2. El admin entra a menú ⋮ → **Usuarios y permisos** y crea usuarios. Por cada uno tilda qué puede
-   cargar y modificar: **TUC**, **Combustible**, **Kilometraje**, **Novedades**. Sin nada tildado el
-   usuario solo ve. También puede deshabilitarlo. Borrar datos es solo del admin.
+1. **Primer uso:** se crea el usuario ADMINISTRADOR. Hace falta el **código de administrador**; sin él nadie puede
+   crear ni ingresar como administrador (en el login se tilda *Ingreso como administrador* y se escribe el código).
+   Seguridad: contraseñas con PBKDF2, el código se guarda solo como hash, y tras 5 intentos fallidos el ingreso
+   se bloquea un tiempo creciente (1, 2, 4… hasta 60 min).
+2. El admin entra a menú ⋮ → **Usuarios y permisos** y crea usuarios. Por cada uno tilda, por separado,
+   qué puede **cargar** (datos nuevos) y qué puede **modificar** (datos ya cargados) en: **TUC**, **Combustible**,
+   **Kilometraje**, **Novedades**. Sin nada tildado el usuario solo ve. **Solo el admin crea usuarios y
+   contraseñas y los modifica**; los usuarios no pueden cambiar su contraseña. También puede deshabilitarlo. Borrar datos es solo del admin.
 3. Arriba de la pantalla (**Relevando: TUC …**) se completa **nombre de quien releva** y **dónde se
    releva el TUC**. Esos datos se proponen en cada carga (y se pueden cambiar en cada una).
 4. Una **solapa por TUC**: `TUC 6185 MARCA`. El botón ⊕ agrega más TUC (número + marca).
-5. Dentro de cada TUC, tres pestañas:
+5. Dentro de cada TUC, cuatro pestañas:
+   - **Relevo (ingreso / egreso):** *Hacerme cargo del TUC* pide **a quién se releva**, el **km de inicio**
+     y el **combustible aproximado de inicio** (nivel Reserva/¼/½/¾/Lleno y/o litros). Mientras estás
+     a cargo de un TUC solo podés cargar combustible, kilometraje y novedades de **ese** TUC; los demás
+     los ves pero no se pueden modificar. *Dejar TUC (egreso)* (km y combustible finales opcionales) libera
+     el bloqueo para ver, controlar o hacerte cargo de otro. Al hacerte cargo de otro TUC, el anterior se
+     **deja automáticamente** (también hay un botón *Dejar TUC* arriba de la pantalla). Si alguien ya estaba a
+     cargo de ese TUC en este celular, se cierra su relevo. El administrador no tiene el bloqueo y puede
+     cerrar un relevo abierto. Queda el historial de relevos.
    - **Combustible:** cantidad cargada (litros), fecha/hora, quién releva, dónde. Totales del mes y general.
-   - **Kilometraje:** km, fecha/hora, quién releva, dónde. Muestra la diferencia con el registro
-     anterior y avisa si el km es menor al último.
-   - **Novedades:** detalle u observación. Al escribir muestra en vivo si es **NUEVO** (no estaba
-     registrado en ese TUC) o **VIEJO** (ya existía uno igual o muy parecido; se guarda igual como
-     repetición y queda enlazado a la primera vez). Filtros Todas / Nuevas / Viejas.
+     Arriba muestra el **combustible aproximado de inicio** del relevo.
+   - **Kilometraje:** km, fecha/hora, quién releva, dónde. Arriba muestra el **kilometraje de inicio** y
+     el recorrido desde ahí. Muestra la diferencia con el registro anterior y avisa si el km es menor
+     al último o al de inicio.
+   - **Novedades:** detalle u observación. Al escribir se **compara en vivo** con lo ya cargado de ese TUC
+     (sin importar mayúsculas, tildes ni puntuación): si ya existe uno igual o muy parecido muestra
+     **REPETIDO** y **no deja guardar**. Las novedades viejas ya marcadas como VIEJAS siguen en el listado.
 6. **Respaldo y exportación (solo admin):** menú ⋮ → *Respaldo y exportación*. El admin elige la cuenta de
    Google Drive donde se guarda el respaldo (carpeta privada, la ve solo esa cuenta). Mientras el admin
    abre la app, se sube solo cada 15 minutos; también hay *Respaldar ahora* y *Restaurar desde Drive*.
@@ -40,7 +54,7 @@ contraseñas con PBKDF2, sesión en almacenamiento seguro, build en Codemagic).
 
 ```
 lib/
-  models/      user_account, permissions, tuc, fuel_log, mileage_log, novelty (+ NoveltyMatcher), audit_log
+  models/      user_account, permissions, tuc, handover, fuel_log, mileage_log, novelty (+ NoveltyMatcher), audit_log
   services/    database_helper (SQLite), auth_service, password_hasher, audit_service, backup/drive,
                notification_service, notification_sound_service, background_service, screenshot_protection_service, logo_store
   providers/   auth_provider, tuc_provider, survey_provider
@@ -57,3 +71,27 @@ Igual que Parque Automotor: subir a GitHub y compilar en Codemagic con `codemagi
 Local: `flutter pub get && flutter test && flutter run`.
 
 Para subir de versión: editar `version: 1.0.0+N` en `pubspec.yaml`.
+
+## Nube compartida (Firebase)
+
+Todos los celulares se conectan a la misma nube (proyecto Firebase `relevamiento-tuc`), con el administrador
+como único que crea y modifica usuarios, contraseñas y permisos.
+
+1. En Firebase: **Authentication** con *Correo electrónico/contraseña* habilitado y **Firestore** creado.
+2. Pegá las reglas de `FIRESTORE_REGLAS.md` en Firestore → Reglas → Publicar.
+3. Instalá el APK en el celular del admin: en el primer uso se crea el administrador (con el código) y se
+   suben a la nube los datos que ya tuviera guardados. Después el admin crea los usuarios desde
+   *Usuarios y permisos* y cada usuario instala el mismo APK e ingresa con su usuario y contraseña.
+4. Los datos se guardan primero en el celular (funciona sin señal) y se suben solos cuando hay conexión.
+   El ícono de nube de arriba muestra el estado (verde = sincronizado, naranja = pendiente, rojo = problema)
+   y al tocarlo fuerza la sincronización.
+
+Notas:
+- La **primera vez** que alguien ingresa en un celular hace falta internet (la contraseña la guarda Firebase,
+  no el celular). Después puede trabajar sin señal.
+- Un celular de usuario que se conecta por primera vez **descarta lo que tuviera cargado localmente** y parte
+  de lo que hay en la nube. El del admin, en cambio, lo sube.
+- Si el admin cambia la contraseña o el nombre de un usuario, ese usuario tiene que volver a ingresar.
+- Después de **restaurar un respaldo**, usar el menú *Subir datos a la nube*.
+- Cada usuario puede cargar o modificar solo lo que el admin le habilitó, y eso también lo exige la nube
+  (las reglas), no solo la app.

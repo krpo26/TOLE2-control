@@ -28,14 +28,18 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<void> _resolve() async {
     try {
-      _needsSetup = await AuthService.instance
-          .needsSetup()
-          .timeout(const Duration(seconds: 8));
-      if (!mounted) return;
+      // Primero la sesión guardada en el celular (sin internet).
       await context
           .read<AuthProvider>()
           .refresh()
           .timeout(const Duration(seconds: 8));
+      if (!mounted) return;
+      if (!context.read<AuthProvider>().isLoggedIn) {
+        // Sin sesión: se consulta la nube para saber si falta crear el admin.
+        _needsSetup = await AuthService.instance
+            .needsSetup()
+            .timeout(const Duration(seconds: 10));
+      }
     } catch (_) {}
     if (!mounted) return;
     setState(() => _resolved = true);

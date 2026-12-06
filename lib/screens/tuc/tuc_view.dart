@@ -7,12 +7,13 @@ import '../../providers/auth_provider.dart';
 import '../../providers/tuc_provider.dart';
 import '../../widgets/common.dart';
 import 'fuel_tab.dart';
+import 'handover_tab.dart';
 import 'mileage_tab.dart';
 import 'novelties_tab.dart';
 import 'tuc_form_dialog.dart';
 
-/// Contenido de la solapa de un TUC: pestañas Combustible, Kilometraje
-/// y Novedades (detalles u observaciones).
+/// Contenido de la solapa de un TUC: pestañas Relevo (ingreso / egreso),
+/// Combustible, Kilometraje y Novedades (detalles u observaciones).
 class TucView extends StatefulWidget {
   final Tuc tuc;
   const TucView({super.key, required this.tuc});
@@ -51,10 +52,15 @@ class _TucViewState extends State<TucView> with AutomaticKeepAliveClientMixin {
   Widget build(BuildContext context) {
     super.build(context);
     final auth = context.watch<AuthProvider>();
+    final tp = context.watch<TucProvider>();
     final tuc = widget.tuc;
+    final mine = tp.myOpenHandover(auth.username);
+    final locked =
+        tp.isLockedFor(tuc.id, username: auth.username, isAdmin: auth.isAdmin);
+    final inCharge = mine != null && mine.tucId == tuc.id;
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Column(
         children: [
           Padding(
@@ -68,7 +74,7 @@ class _TucViewState extends State<TucView> with AutomaticKeepAliveClientMixin {
                           .titleMedium
                           ?.copyWith(fontWeight: FontWeight.bold)),
                 ),
-                if (auth.can(kPermTucs))
+                if (auth.can(kPermTucsEdit))
                   IconButton(
                     tooltip: 'Editar TUC',
                     icon: const Icon(Icons.edit_outlined),
@@ -84,8 +90,26 @@ class _TucViewState extends State<TucView> with AutomaticKeepAliveClientMixin {
               ],
             ),
           ),
+          if (locked)
+            _ChargeBanner(
+              color: Theme.of(context).colorScheme.error,
+              icon: Icons.lock_outline,
+              text: 'Estás a cargo de ${tp.labelOfTuc(mine!.tucId)}. Podés ver '
+                  'este TUC. Para cargar datos acá hacete cargo de este TUC '
+                  '(pestaña Relevo) y se deja el otro automáticamente.',
+            )
+          else if (inCharge)
+            _ChargeBanner(
+              color: Colors.green.shade700,
+              icon: Icons.check_circle_outline,
+              text: 'Estás a cargo de este TUC.',
+            ),
           const TabBar(
+            labelStyle: TextStyle(fontSize: 12),
+            unselectedLabelStyle: TextStyle(fontSize: 12),
+            labelPadding: EdgeInsets.symmetric(horizontal: 2),
             tabs: [
+              Tab(icon: Icon(Icons.swap_horiz), text: 'Relevo'),
               Tab(icon: Icon(Icons.local_gas_station), text: 'Combustible'),
               Tab(icon: Icon(Icons.speed), text: 'Kilometraje'),
               Tab(icon: Icon(Icons.notes), text: 'Novedades'),
@@ -94,12 +118,42 @@ class _TucViewState extends State<TucView> with AutomaticKeepAliveClientMixin {
           Expanded(
             child: TabBarView(
               children: [
+                HandoverTab(tuc: tuc),
                 FuelTab(tuc: tuc),
                 MileageTab(tuc: tuc),
                 NoveltiesTab(tuc: tuc),
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChargeBanner extends StatelessWidget {
+  final Color color;
+  final IconData icon;
+  final String text;
+  const _ChargeBanner(
+      {required this.color, required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
         ],
       ),
     );

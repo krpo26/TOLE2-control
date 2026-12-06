@@ -34,8 +34,14 @@ class UserAccount {
 
   bool get isAdmin => role == UserRole.admin;
 
-  /// El admin puede todo; el usuario solo lo que se le habilitó.
-  bool can(String permission) => isAdmin || permissions.contains(permission);
+  /// El admin puede todo; el usuario solo lo que se le habilitó. Los
+  /// permisos viejos (sin separar en cargar / modificar, ej. perm_fuel)
+  /// siguen valiendo para las dos cosas.
+  bool can(String permission) {
+    if (isAdmin || permissions.contains(permission)) return true;
+    final legacy = permission.replaceFirst(RegExp(r'_(add|edit)$'), '');
+    return legacy != permission && permissions.contains(legacy);
+  }
 
   UserAccount copyWith({
     String? username,

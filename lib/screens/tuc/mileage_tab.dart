@@ -10,6 +10,7 @@ import '../../providers/tuc_provider.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/common.dart';
 import '../../widgets/entry_sheet.dart';
+import '../../widgets/start_info_card.dart';
 
 /// Pestaña KILOMETRAJE de un TUC.
 class MileageTab extends StatelessWidget {
@@ -18,29 +19,58 @@ class MileageTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final logs = context.watch<TucProvider>().mileageOf(tuc.id); // más nuevo primero
-    final canEdit = context.watch<AuthProvider>().can(kPermMileage);
+    final tp = context.watch<TucProvider>();
+    final auth = context.watch<AuthProvider>();
+    final logs = tp.mileageOf(tuc.id); // más nuevo primero
+    final locked = tp.isLockedFor(tuc.id,
+        username: auth.username, isAdmin: auth.isAdmin);
+    final canAdd = auth.can(kPermMileageAdd) && !locked;
+    final canEdit = auth.can(kPermMileageEdit) && !locked;
+    final start = tp.latestHandoverOf(tuc.id);
+    final startKm = start?.startKm;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: canEdit
+      floatingActionButton: canAdd
           ? FloatingActionButton.extended(
               onPressed: () => _openForm(context, null),
               icon: const Icon(Icons.speed),
               label: const Text('Cargar kilometraje'),
             )
           : null,
-      body: logs.isEmpty
+      body: (logs.isEmpty && startKm == null)
           ? const EmptyState(
               icon: Icons.speed_outlined,
               message: 'Todavía no hay kilometraje cargado para este TUC.')
           : ListView(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
               children: [
-                _Summary(logs: logs),
-                const SizedBox(height: 8),
-                for (var i = 0; i < logs.length; i++)
-                  _tile(context, logs, i, canEdit),
+                if (start != null && startKm != null)
+                  StartInfoCard(
+                    icon: Icons.flag_outlined,
+                    title: 'Kilometraje de inicio',
+                    value: fmtKm(startKm),
+                    subtitle: logs.isEmpty
+                        ? 'Inicio del relevo: ${fmtDateTime(start.takenAt)} '
+                            '· ${start.surveyor}'
+                        : 'Recorrido desde el inicio: '
+                            '${fmtKm(logs.first.km - startKm)} · '
+                            '${fmtDateTime(start.takenAt)}',
+                  ),
+                if (logs.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child: EmptyState(
+                        icon: Icons.speed_outlined,
+                        message:
+                            'Todavía no hay kilometraje cargado para este TUC.'),
+                  )
+                else ...[
+                  _Summary(logs: logs),
+                  const SizedBox(height: 8),
+                  for (var i = 0; i < logs.length; i++)
+                    _tile(context, logs, i, canEdit),
+                ],
               ],
             ),
     );
@@ -211,6 +241,15 @@ class _MileageFormSheetState extends State<MileageFormSheet> {
         .mileageOf(widget.tuc.id)
         .where((l) => l.id != widget.existing?.id && !l.date.isAfter(_date))
         .toList();
+    final startKm = tp.latestHandoverOf(widget.tuc.id)?.startKm;
+    if (before.isEmpty && startKm != null && km < startKm) {
+      final ok = await confirmDialog(context,
+          title: 'Kilometraje menor al de inicio',
+          message: 'El kilometraje de inicio es ${fmtKm(startKm)} '
+              'y estás cargando ${fmtKm(km)}. ¿Guardar igual?',
+          confirmLabel: 'Guardar igual');
+      if (!ok || !mounted) return;
+    }
     if (before.isNotEmpty && km < before.first.km) {
       final ok = await confirmDialog(context,
           title: 'Kilometraje menor al anterior',

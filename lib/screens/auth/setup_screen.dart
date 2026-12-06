@@ -19,20 +19,35 @@ class _SetupScreenState extends State<SetupScreen> {
   final _userCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   final _confirmCtrl = TextEditingController();
+  final _codeCtrl = TextEditingController();
   bool _saving = false;
+  String? _error;
 
   @override
   void dispose() {
     _userCtrl.dispose();
     _passCtrl.dispose();
     _confirmCtrl.dispose();
+    _codeCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _create() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _saving = true);
-    await AuthService.instance.createAdmin(_userCtrl.text.trim(), _passCtrl.text);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final error = await AuthService.instance
+        .createAdmin(_userCtrl.text.trim(), _passCtrl.text, _codeCtrl.text);
+    if (!mounted) return;
+    if (error != null) {
+      setState(() {
+        _saving = false;
+        _error = error;
+      });
+      return;
+    }
     await widget.onCreated();
   }
 
@@ -94,6 +109,26 @@ class _SetupScreenState extends State<SetupScreen> {
                         ? 'Las contraseñas no coinciden'
                         : null,
                   ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _codeCtrl,
+                    obscureText: true,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                        labelText: 'Código de administrador',
+                        prefixIcon: Icon(Icons.admin_panel_settings_outlined)),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? 'Campo obligatorio'
+                        : null,
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(_error!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error)),
+                  ],
                   const SizedBox(height: 24),
                   FilledButton(
                     onPressed: _saving ? null : _create,

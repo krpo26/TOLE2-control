@@ -5,5 +5,7 @@
 -keep class com.dexterous.** { *; }
 -keep class com.google.gson.reflect.TypeToken { *; }
 -keep class * extends com.google.gson.reflect.TypeToken
+-keep class com.google.firebase.** { *; }
+-dontwarn com.google.firebase.**
 -keepattributes Signature
 -keepattributes *Annotation*

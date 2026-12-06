@@ -10,6 +10,7 @@ import '../../providers/tuc_provider.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/common.dart';
 import '../../widgets/entry_sheet.dart';
+import '../../widgets/start_info_card.dart';
 
 /// Pestaña COMBUSTIBLE de un TUC: cantidad de litros que se carga,
 /// quién releva y dónde.
@@ -19,8 +20,14 @@ class FuelTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final logs = context.watch<TucProvider>().fuelOf(tuc.id);
-    final canEdit = context.watch<AuthProvider>().can(kPermFuel);
+    final tp = context.watch<TucProvider>();
+    final auth = context.watch<AuthProvider>();
+    final logs = tp.fuelOf(tuc.id);
+    final locked = tp.isLockedFor(tuc.id,
+        username: auth.username, isAdmin: auth.isAdmin);
+    final canAdd = auth.can(kPermFuelAdd) && !locked;
+    final canEdit = auth.can(kPermFuelEdit) && !locked;
+    final start = tp.latestHandoverOf(tuc.id);
 
     final now = DateTime.now();
     final monthTotal = logs
@@ -30,66 +37,85 @@ class FuelTab extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: canEdit
+      floatingActionButton: canAdd
           ? FloatingActionButton.extended(
               onPressed: () => _openForm(context, null),
               icon: const Icon(Icons.local_gas_station),
               label: const Text('Cargar combustible'),
             )
           : null,
-      body: logs.isEmpty
+      body: (logs.isEmpty && start == null)
           ? const EmptyState(
               icon: Icons.local_gas_station_outlined,
               message: 'Todavía no hay cargas de combustible para este TUC.')
           : ListView(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                        child: _SummaryCard(
-                            title: 'Este mes', value: fmtLiters(monthTotal))),
-                    const SizedBox(width: 8),
-                    Expanded(
-                        child: _SummaryCard(
-                            title: 'Total cargado', value: fmtLiters(total))),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                for (final l in logs)
-                  Card(
-                    child: ListTile(
-                      onTap: () => canEdit
-                          ? _openForm(context, l)
-                          : showReadOnlyDetail(context,
-                              title: 'Carga de combustible',
-                              lines: [
-                                'Cantidad: ${fmtLiters(l.liters)}',
-                                'Fecha: ${fmtDateTime(l.date)}',
-                                'Relevó: ${l.surveyor}',
-                                'Dónde: ${l.location}',
-                              ]),
-                      leading: const CircleAvatar(
-                          child: Icon(Icons.local_gas_station)),
-                      title: Text(fmtLiters(l.liters),
-                          style: const TextStyle(
-                              fontSize: 20, fontWeight: FontWeight.bold)),
-                      subtitle: Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: MetaLines(
-                          date: l.date,
-                          surveyor: l.surveyor,
-                          location: l.location,
-                          createdBy: l.createdBy,
-                          updatedBy: l.updatedBy,
-                          updatedAt: l.updatedAt,
-                        ),
-                      ),
-                      isThreeLine: true,
-                      trailing: Icon(canEdit ? Icons.edit_outlined : null,
-                          size: 20),
-                    ),
+                if (start != null)
+                  StartInfoCard(
+                    icon: Icons.local_gas_station_outlined,
+                    title: 'Combustible al inicio (aprox.)',
+                    value: start.startFuelText,
+                    subtitle: 'Inicio del relevo: ${fmtDateTime(start.takenAt)} '
+                        '· ${start.surveyor}',
                   ),
+                if (logs.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child: EmptyState(
+                        icon: Icons.local_gas_station_outlined,
+                        message:
+                            'Todavía no hay cargas de combustible para este TUC.'),
+                  )
+                else ...[
+                  Row(
+                    children: [
+                      Expanded(
+                          child: _SummaryCard(
+                              title: 'Este mes', value: fmtLiters(monthTotal))),
+                      const SizedBox(width: 8),
+                      Expanded(
+                          child: _SummaryCard(
+                              title: 'Total cargado',
+                              value: fmtLiters(total))),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  for (final l in logs)
+                    Card(
+                      child: ListTile(
+                        onTap: () => canEdit
+                            ? _openForm(context, l)
+                            : showReadOnlyDetail(context,
+                                title: 'Carga de combustible',
+                                lines: [
+                                  'Cantidad: ${fmtLiters(l.liters)}',
+                                  'Fecha: ${fmtDateTime(l.date)}',
+                                  'Relevó: ${l.surveyor}',
+                                  'Dónde: ${l.location}',
+                                ]),
+                        leading: const CircleAvatar(
+                            child: Icon(Icons.local_gas_station)),
+                        title: Text(fmtLiters(l.liters),
+                            style: const TextStyle(
+                                fontSize: 20, fontWeight: FontWeight.bold)),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: MetaLines(
+                            date: l.date,
+                            surveyor: l.surveyor,
+                            location: l.location,
+                            createdBy: l.createdBy,
+                            updatedBy: l.updatedBy,
+                            updatedAt: l.updatedAt,
+                          ),
+                        ),
+                        isThreeLine: true,
+                        trailing: Icon(canEdit ? Icons.edit_outlined : null,
+                            size: 20),
+                      ),
+                    ),
+                ],
               ],
             ),
     );

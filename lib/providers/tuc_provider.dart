@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/fuel_log.dart';
+import '../models/handover.dart';
+import '../services/sync_service.dart';
 import '../models/mileage_log.dart';
 import '../models/novelty.dart';
 import '../models/tuc.dart';
@@ -19,6 +21,10 @@ class TucProvider extends ChangeNotifier {
   final _db = DatabaseHelper.instance;
   static const _uuid = Uuid();
 
+  TucProvider() {
+    SyncService.instance.changeTick.addListener(_onCloudChange);
+  }
+
   List<Tuc> _tucs = [];
   bool _loaded = false;
   String? _selectedId;
@@ -26,6 +32,8 @@ class TucProvider extends ChangeNotifier {
   final Map<String, List<FuelLog>> _fuel = {};
   final Map<String, List<MileageLog>> _mileage = {};
   final Map<String, List<Novelty>> _novelties = {};
+  final Map<String, List<Handover>> _handovers = {};
+  List<Handover> _openHandovers = [];
 
   List<Tuc> get tucs => _tucs;
   bool get loaded => _loaded;
@@ -42,6 +50,57 @@ class TucProvider extends ChangeNotifier {
   List<MileageLog> mileageOf(String tucId) => _mileage[tucId] ?? const [];
   List<Novelty> noveltiesOf(String tucId) => _novelties[tucId] ?? const [];
 
+  List<Handover> handoversOf(String tucId) => _handovers[tucId] ?? const [];
+
+  /// Último relevo del TUC (el abierto, o el más reciente si ya se dejó).
+  /// De ahí salen el kilometraje y el combustible de inicio.
+  Handover? latestHandoverOf(String tucId) {
+    final list = handoversOf(tucId);
+    return list.isEmpty ? null : list.first;
+  }
+
+  /// Relevo abierto de ese TUC (alguien está a cargo), si hay.
+  Handover? openHandoverOf(String tucId) {
+    for (final h in _openHandovers) {
+      if (h.tucId == tucId) return h;
+    }
+    return null;
+  }
+
+  /// TUC del que está a cargo [username] ahora mismo, si hay alguno.
+  Handover? myOpenHandover(String username) {
+    for (final h in _openHandovers) {
+      if (h.createdBy == username) return h;
+    }
+    return null;
+  }
+
+  /// ¿Está bloqueada la carga en [tucId]? Pasa cuando el usuario está a
+  /// cargo de OTRO TUC: hasta que lo deje solo puede ver este. El
+  /// administrador no tiene este bloqueo.
+  bool isLockedFor(String tucId,
+      {required String username, required bool isAdmin}) {
+    if (isAdmin) return false;
+    final mine = myOpenHandover(username);
+    return mine != null && mine.tucId != tucId;
+  }
+
+  String labelOfTuc(String tucId) => _labelOf(tucId);
+
+  /// Llegaron datos nuevos de la nube: se recargan las listas.
+  Future<void> _onCloudChange() async {
+    final ids = {
+      ..._fuel.keys,
+      ..._mileage.keys,
+      ..._novelties.keys,
+      ..._handovers.keys,
+    };
+    await load();
+    for (final id in ids) {
+      if (_tucs.any((t) => t.id == id)) await loadTuc(id);
+    }
+  }
+
   void selectTuc(String? id) {
     if (_selectedId == id) return;
     _selectedId = id;
@@ -50,6 +109,7 @@ class TucProvider extends ChangeNotifier {
 
   Future<void> load() async {
     _tucs = await _db.getTucs();
+    _openHandovers = await _db.getOpenHandovers();
     if (_selectedId == null || !_tucs.any((t) => t.id == _selectedId)) {
       _selectedId = _tucs.isEmpty ? null : _tucs.first.id;
     }
@@ -61,6 +121,8 @@ class TucProvider extends ChangeNotifier {
     _fuel[tucId] = await _db.getFuel(tucId);
     _mileage[tucId] = await _db.getMileage(tucId);
     _novelties[tucId] = await _db.getNovelties(tucId);
+    _handovers[tucId] = await _db.getHandovers(tucId);
+    _openHandovers = await _db.getOpenHandovers();
     notifyListeners();
   }
 
@@ -115,6 +177,7 @@ class TucProvider extends ChangeNotifier {
     _fuel.remove(tuc.id);
     _mileage.remove(tuc.id);
     _novelties.remove(tuc.id);
+    _handovers.remove(tuc.id);
     await AuditService.log(
         actor: actor,
         action: 'eliminó (con todos sus datos)',
@@ -128,6 +191,88 @@ class TucProvider extends ChangeNotifier {
       if (t.id == tucId) return t.label;
     }
     return 'TUC';
+  }
+
+  // ------------------------- Relevo (ingreso / egreso) ------------------
+
+  /// Ingreso: [actor] se hace cargo del TUC y releva a [relievedPerson].
+  /// Si estabas a cargo de otro TUC, se deja solo. Si el TUC tenía un
+  /// relevo abierto de otra persona, queda cerrado.
+  /// Devuelve null si salió bien, o un mensaje de error.
+  Future<String?> takeCharge({
+    required String tucId,
+    required String actor,
+    required String surveyor,
+    required String relievedPerson,
+    required String location,
+    required int startKm,
+    String? fuelLevel,
+    double? fuelLiters,
+  }) async {
+    _openHandovers = await _db.getOpenHandovers();
+    final mine = myOpenHandover(actor);
+    if (mine != null && mine.tucId == tucId) {
+      return 'Ya estás a cargo de este TUC.';
+    }
+    final now = DateTime.now();
+    // Al pasar a otro TUC se deja automáticamente el anterior.
+    if (mine != null) {
+      await _db.updateHandover(mine.closed(at: now, by: actor));
+      await AuditService.log(
+          actor: actor,
+          action: 'dejó (al pasar a otro TUC)',
+          entityType: 'Relevo',
+          entityLabel: _labelOf(mine.tucId));
+    }
+    final prev = openHandoverOf(tucId);
+    if (prev != null) {
+      await _db.updateHandover(prev.closed(at: now, by: actor));
+    }
+    await _db.insertHandover(Handover(
+      id: _uuid.v4(),
+      tucId: tucId,
+      takenAt: now,
+      surveyor: surveyor.trim(),
+      relievedPerson: relievedPerson.trim(),
+      location: location.trim(),
+      startKm: startKm,
+      startFuelLevel: fuelLevel,
+      startFuelLiters: fuelLiters,
+      createdBy: actor,
+    ));
+    await AuditService.log(
+        actor: actor,
+        action: 'se hizo cargo de (relevó a ${relievedPerson.trim()})',
+        entityType: 'Relevo',
+        entityLabel: '${_labelOf(tucId)} · ${fmtKm(startKm)}');
+    if (mine != null) await loadTuc(mine.tucId);
+    await loadTuc(tucId);
+    return null;
+  }
+
+  /// Egreso: se deja el TUC. Desde ahí se puede ver, controlar o hacerse
+  /// cargo de otro.
+  Future<void> leaveCharge(
+    Handover h, {
+    required String actor,
+    int? endKm,
+    String? fuelLevel,
+    double? fuelLiters,
+  }) async {
+    await _db.updateHandover(h.closed(
+      at: DateTime.now(),
+      by: actor,
+      endKm: endKm,
+      endFuelLevel: fuelLevel,
+      endFuelLiters: fuelLiters,
+    ));
+    await AuditService.log(
+        actor: actor,
+        action: 'dejó',
+        entityType: 'Relevo',
+        entityLabel: _labelOf(h.tucId) +
+            (endKm == null ? '' : ' · ${fmtKm(endKm)}'));
+    await loadTuc(h.tucId);
   }
 
   // ----------------------------- Combustible ----------------------------
@@ -242,9 +387,10 @@ class TucProvider extends ChangeNotifier {
 
   // ------------------------------ Novedades -----------------------------
 
-  /// Guarda la novedad y devuelve lo que quedó registrado, para poder
-  /// mostrar si el detalle resultó NUEVO o VIEJO.
-  Future<Novelty> saveNovelty({
+  /// Guarda la novedad y devuelve lo que quedó registrado. Si ya existe un
+  /// detalle igual o muy parecido en ese TUC NO se guarda (no se permiten
+  /// repetidos) y devuelve null.
+  Future<Novelty?> saveNovelty({
     Novelty? existing,
     required String tucId,
     required DateTime date,
@@ -256,14 +402,8 @@ class TucProvider extends ChangeNotifier {
     final now = DateTime.now();
     final text = detail.trim();
     final others = await _db.getNovelties(tucId);
-    final match = NoveltyMatcher.findSimilar(
-      text,
-      others,
-      excludeId: existing?.id,
-      before: existing?.createdAt,
-    );
-    final isRepeat = match != null;
-    final firstId = match == null ? null : (match.firstId ?? match.id);
+    final dup = NoveltyMatcher.findDuplicate(text, others, editing: existing);
+    if (dup != null) return null;
 
     final Novelty saved;
     if (existing == null) {
@@ -274,13 +414,12 @@ class TucProvider extends ChangeNotifier {
         detail: text,
         surveyor: surveyor.trim(),
         location: location.trim(),
-        isRepeat: isRepeat,
-        firstId: firstId,
         createdBy: actor,
         createdAt: now,
       );
       await _db.insertNovelty(saved);
     } else {
+      // Las novedades viejas ya marcadas como repetidas conservan su marca.
       saved = Novelty(
         id: existing.id,
         tucId: tucId,
@@ -288,8 +427,8 @@ class TucProvider extends ChangeNotifier {
         detail: text,
         surveyor: surveyor.trim(),
         location: location.trim(),
-        isRepeat: isRepeat,
-        firstId: firstId,
+        isRepeat: existing.isRepeat,
+        firstId: existing.firstId,
         createdBy: existing.createdBy,
         createdAt: existing.createdAt,
         updatedBy: actor,
@@ -306,7 +445,7 @@ class TucProvider extends ChangeNotifier {
     if (existing == null) {
       unawaited(NotificationService.instance.notifyNoveltySaved(
         tucLabel: _labelOf(tucId),
-        isRepeat: saved.isRepeat,
+        isRepeat: false,
         detail: saved.detail,
       ));
     }

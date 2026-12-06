@@ -16,6 +16,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _userCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
+  final _codeCtrl = TextEditingController();
+  bool _isAdmin = false;
   bool _loading = false;
   bool _obscure = true;
   String? _error;
@@ -24,6 +26,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _userCtrl.dispose();
     _passCtrl.dispose();
+    _codeCtrl.dispose();
     super.dispose();
   }
 
@@ -36,7 +39,8 @@ class _LoginScreenState extends State<LoginScreen> {
     // La navegación posterior la decide AuthGate según el estado.
     final error = await context
         .read<AuthProvider>()
-        .login(_userCtrl.text.trim(), _passCtrl.text);
+        .login(_userCtrl.text.trim(), _passCtrl.text,
+            adminCode: _isAdmin ? _codeCtrl.text : '');
     if (!mounted) return;
     if (error != null) {
       setState(() {
@@ -95,6 +99,36 @@ class _LoginScreenState extends State<LoginScreen> {
                     validator: (v) =>
                         (v == null || v.isEmpty) ? 'Campo obligatorio' : null,
                     onFieldSubmitted: (_) => _login(),
+                  ),
+                  const SizedBox(height: 4),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: const Text('Ingreso como administrador'),
+                    value: _isAdmin,
+                    onChanged: (v) => setState(() => _isAdmin = v ?? false),
+                  ),
+                  if (_isAdmin) ...[
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      controller: _codeCtrl,
+                      obscureText: true,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                          border: OutlineInputBorder(),
+                          labelText: 'Código de administrador',
+                          prefixIcon: Icon(Icons.admin_panel_settings_outlined)),
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'Campo obligatorio'
+                          : null,
+                      onFieldSubmitted: (_) => _login(),
+                    ),
+                  ],
+                  const SizedBox(height: 4),
+                  Text(
+                    'La primera vez que ingresás en este celular hace falta '
+                    'internet. Después podés trabajar sin señal.',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 12),

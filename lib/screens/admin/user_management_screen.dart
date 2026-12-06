@@ -40,10 +40,10 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     if (!u.active) return 'Deshabilitado';
     if (u.permissions.isEmpty) return 'Solo puede ver';
     final labels = kPermissionDefs
-        .where((p) => u.permissions.contains(p.key))
+        .where((p) => u.can(p.key))
         .map((p) => p.label)
         .join(', ');
-    return 'Puede modificar: $labels';
+    return 'Puede: $labels';
   }
 
   @override

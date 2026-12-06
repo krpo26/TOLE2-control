@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/tuc.dart';
+import '../providers/auth_provider.dart';
 import '../providers/survey_provider.dart';
+import '../screens/tuc/handover_tab.dart';
+import 'entry_sheet.dart';
 import '../providers/tuc_provider.dart';
 
 /// Datos del relevamiento en curso: TUC seleccionado (la solapa activa),
@@ -49,7 +53,18 @@ class _SurveyHeaderState extends State<SurveyHeader> {
       if (survey.location.trim().isNotEmpty) 'Dónde: ${survey.location}',
     ].join('  ·  ');
 
-    return Card(
+    final tp = context.watch<TucProvider>();
+    final auth = context.watch<AuthProvider>();
+    final m = tp.myOpenHandover(auth.username);
+    Tuc? mt;
+    if (m != null) {
+      for (final t in tp.tucs) {
+        if (t.id == m.tucId) mt = t;
+      }
+    }
+    final mineTuc = mt;
+
+    final card = Card(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       color: scheme.primaryContainer.withValues(alpha: 0.5),
       child: Theme(
@@ -94,6 +109,39 @@ class _SurveyHeaderState extends State<SurveyHeader> {
           ],
         ),
       ),
+    );
+
+    return Column(
+      children: [
+        card,
+        if (m != null && mineTuc != null)
+          Card(
+            margin: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            color: Colors.green.withValues(alpha: 0.12),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+              child: Row(
+                children: [
+                  Icon(Icons.check_circle_outline,
+                      color: Colors.green.shade700, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text('A cargo de ${mineTuc.label}',
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => showEntrySheet<void>(
+                        context,
+                        (_) =>
+                            LeaveChargeSheet(tuc: mineTuc, handover: m)),
+                    icon: const Icon(Icons.logout, size: 18),
+                    label: const Text('Dejar TUC'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

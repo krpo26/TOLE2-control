@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
@@ -10,6 +11,7 @@ import 'screens/auth_gate.dart';
 import 'services/background_service.dart';
 import 'services/notification_service.dart';
 import 'services/screenshot_protection_service.dart';
+import 'services/sync_service.dart';
 import 'theme/app_theme.dart';
 import 'utils/constants.dart';
 
@@ -22,6 +24,11 @@ Future<void> main() async {
   // falla, la app sigue funcionando normal.
   try {
     await NotificationService.instance.init();
+  } catch (_) {}
+  // Nube compartida (Firebase). Si no se puede iniciar, la app abre igual.
+  try {
+    await Firebase.initializeApp();
+    SyncService.instance; // engancha la subida de cambios
   } catch (_) {}
   await BackgroundService.instance.initializeAndRegister();
   runApp(const TucApp());

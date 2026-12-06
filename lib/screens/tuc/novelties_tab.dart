@@ -29,8 +29,13 @@ class _NoveltiesTabState extends State<NoveltiesTab> {
 
   @override
   Widget build(BuildContext context) {
-    final all = context.watch<TucProvider>().noveltiesOf(widget.tuc.id);
-    final canEdit = context.watch<AuthProvider>().can(kPermNotes);
+    final tp = context.watch<TucProvider>();
+    final auth = context.watch<AuthProvider>();
+    final all = tp.noveltiesOf(widget.tuc.id);
+    final locked = tp.isLockedFor(widget.tuc.id,
+        username: auth.username, isAdmin: auth.isAdmin);
+    final canAdd = auth.can(kPermNotesAdd) && !locked;
+    final canEdit = auth.can(kPermNotesEdit) && !locked;
     final freshCount = all.where((n) => !n.isRepeat).length;
     final oldCount = all.length - freshCount;
     final shown = all.where((n) {
@@ -46,7 +51,7 @@ class _NoveltiesTabState extends State<NoveltiesTab> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: canEdit
+      floatingActionButton: canAdd
           ? FloatingActionButton.extended(
               onPressed: () => _openForm(context, null),
               icon: const Icon(Icons.add_comment_outlined),
@@ -260,15 +265,24 @@ class _NoveltyFormSheetState extends State<NoveltyFormSheet> {
           location: _location.text,
           actor: actor,
         );
+    if (!mounted) return;
+    if (saved == null) {
+      // Otro registro igual se cargó mientras tanto: no se permiten repetidos.
+      setState(() => _saving = false);
+      messenger.showSnackBar(const SnackBar(
+        backgroundColor: kOldColor,
+        content: Text('Ya está registrado un detalle igual en este TUC. '
+            'No se guardó.'),
+      ));
+      return;
+    }
     await survey.update(
         surveyor: _surveyor.text.trim(), location: _location.text.trim());
     if (!mounted) return;
     Navigator.pop(context);
-    messenger.showSnackBar(SnackBar(
-      backgroundColor: saved.isRepeat ? kOldColor : kNewColor,
-      content: Text(saved.isRepeat
-          ? 'Novedad registrada: VIEJA (ya estaba registrada)'
-          : 'Novedad registrada: NUEVA'),
+    messenger.showSnackBar(const SnackBar(
+      backgroundColor: kNewColor,
+      content: Text('Novedad registrada'),
     ));
   }
 
@@ -291,12 +305,16 @@ class _NoveltyFormSheetState extends State<NoveltyFormSheet> {
     final isAdmin = context.watch<AuthProvider>().isAdmin;
     final existingList =
         context.read<TucProvider>().noveltiesOf(widget.tuc.id);
+    final isDuplicate = _detail.text.trim().length >= 3 &&
+        NoveltyMatcher.findDuplicate(_detail.text, existingList,
+                editing: widget.existing) !=
+            null;
     return SheetFrame(
       title: widget.existing == null
           ? 'Nueva novedad · ${widget.tuc.label}'
           : 'Modificar novedad · ${widget.tuc.label}',
       saving: _saving,
-      onSave: _save,
+      onSave: isDuplicate ? null : _save,
       onDelete: (widget.existing != null && isAdmin) ? _delete : null,
       children: [
         Form(
@@ -324,8 +342,7 @@ class _NoveltyFormSheetState extends State<NoveltyFormSheet> {
               _StatusBanner(
                 text: _detail.text,
                 existing: existingList,
-                excludeId: widget.existing?.id,
-                before: widget.existing?.createdAt,
+                editing: widget.existing,
               ),
               const SizedBox(height: 14),
               DateTimeField(
@@ -340,35 +357,35 @@ class _NoveltyFormSheetState extends State<NoveltyFormSheet> {
   }
 }
 
-/// Muestra en vivo si lo que se está escribiendo es NUEVO o VIEJO.
+/// Compara en vivo lo que se escribe con las novedades ya cargadas del
+/// TUC: si ya existe uno igual o muy parecido avisa y no deja guardar.
 class _StatusBanner extends StatelessWidget {
   final String text;
   final List<Novelty> existing;
-  final String? excludeId;
-  final DateTime? before;
+  final Novelty? editing;
 
   const _StatusBanner({
     required this.text,
     required this.existing,
-    this.excludeId,
-    this.before,
+    this.editing,
   });
 
   @override
   Widget build(BuildContext context) {
     if (text.trim().length < 3) {
       return Text(
-        'Al escribir el detalle se indica si es NUEVO o VIEJO.',
+        'Al escribir el detalle se compara con lo ya cargado de este TUC. '
+        'No se permiten detalles repetidos.',
         style: Theme.of(context)
             .textTheme
             .bodySmall
             ?.copyWith(color: Theme.of(context).colorScheme.outline),
       );
     }
-    final match = NoveltyMatcher.findSimilar(text, existing,
-        excludeId: excludeId, before: before);
-    final isOld = match != null;
-    final color = isOld ? kOldColor : kNewColor;
+    final match =
+        NoveltyMatcher.findDuplicate(text, existing, editing: editing);
+    final isDup = match != null;
+    final color = isDup ? Theme.of(context).colorScheme.error : kNewColor;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -379,13 +396,13 @@ class _StatusBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(isOld ? Icons.history : Icons.fiber_new, color: color),
+          Icon(isDup ? Icons.block : Icons.fiber_new, color: color),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(isOld ? 'VIEJO' : 'NUEVO',
+                Text(isDup ? 'REPETIDO' : 'NUEVO',
                     style: TextStyle(
                         color: color,
                         fontWeight: FontWeight.bold,
@@ -395,7 +412,8 @@ class _StatusBanner extends StatelessWidget {
                   match != null
                       ? 'Ya está registrado (${fmtDateTime(match.date)}, '
                           'relevó ${match.surveyor}): "${match.detail}". '
-                          'Se guarda igual como repetición.'
+                          'No se puede guardar repetido; cambiá el texto o '
+                          'cerrá esta ventana.'
                       : 'Este detalle todavía no estaba registrado en este TUC.',
                   style: const TextStyle(fontSize: 13),
                 ),

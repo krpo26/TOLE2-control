@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "95267284618",
+    "project_id": "relevamiento-tuc",
+    "storage_bucket": "relevamiento-tuc.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:95267284618:android:51a80967581aa9f82f2f73",
+        "android_client_info": {
+          "package_name": "com.relevamientotuc.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDgPmmIPgSDdrvbqME-OQM7rO5OeOQvvP4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

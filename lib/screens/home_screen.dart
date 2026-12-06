@@ -10,6 +10,7 @@ import '../providers/survey_provider.dart';
 import '../providers/tuc_provider.dart';
 import '../services/drive_backup_service.dart';
 import '../services/notification_service.dart';
+import '../services/sync_service.dart';
 import '../utils/constants.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/common.dart';
@@ -23,7 +24,16 @@ import 'notification_settings_screen.dart';
 import 'tuc/tuc_form_dialog.dart';
 import 'tuc/tuc_view.dart';
 
-enum _MenuAction { password, notifications, users, audit, backup, logos, logout }
+enum _MenuAction {
+  password,
+  notifications,
+  users,
+  audit,
+  backup,
+  logos,
+  uploadCloud,
+  logout
+}
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -96,6 +106,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         Navigator.push(context,
             MaterialPageRoute(builder: (_) => const BackupScreen()));
         break;
+      case _MenuAction.uploadCloud:
+        final go = await confirmDialog(context,
+            title: 'Subir datos a la nube',
+            message: 'Se suben a la nube todos los TUC, relevos, combustible, '
+                'kilometraje y novedades que están guardados en este celular. '
+                'Sirve después de restaurar un respaldo.',
+            confirmLabel: 'Subir');
+        if (!go || !mounted) return;
+        final n = await SyncService.instance.uploadAllLocal();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Subiendo $n registros a la nube…')));
+        break;
       case _MenuAction.logout:
         final ok = await confirmDialog(context,
             title: 'Cerrar sesión',
@@ -128,6 +151,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ],
         ),
         actions: [
+          const _SyncButton(),
           PopupMenuButton<_MenuAction>(
             onSelected: _onMenu,
             itemBuilder: (_) => [
@@ -137,11 +161,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     '${user?.username ?? ''} · ${user?.role.label ?? ''}',
                     style: const TextStyle(fontWeight: FontWeight.bold)),
               ),
-              const PopupMenuItem(
-                  value: _MenuAction.password,
-                  child: ListTile(
-                      leading: Icon(Icons.lock_outline),
-                      title: Text('Cambiar contraseña'))),
+              if (auth.isAdmin)
+                const PopupMenuItem(
+                    value: _MenuAction.password,
+                    child: ListTile(
+                        leading: Icon(Icons.lock_outline),
+                        title: Text('Cambiar contraseña'))),
               const PopupMenuItem(
                   value: _MenuAction.notifications,
                   child: ListTile(
@@ -158,6 +183,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     child: ListTile(
                         leading: Icon(Icons.history),
                         title: Text('Historial de cambios'))),
+                const PopupMenuItem(
+                    value: _MenuAction.uploadCloud,
+                    child: ListTile(
+                        leading: Icon(Icons.cloud_upload_outlined),
+                        title: Text('Subir datos a la nube'))),
                 PopupMenuItem(
                     value: _MenuAction.backup,
                     child: ListTile(
@@ -187,12 +217,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: tp.tucs.isEmpty
                       ? EmptyState(
                           icon: Icons.directions_bus_outlined,
-                          message: auth.can(kPermTucs)
+                          message: auth.can(kPermTucsAdd)
                               ? 'Todavía no hay ningún TUC. Agregá el primero.'
                               : 'Todavía no hay ningún TUC cargado. '
                                   'Pedile al administrador que habilite o '
                                   'cargue uno.',
-                          action: auth.can(kPermTucs)
+                          action: auth.can(kPermTucsAdd)
                               ? FilledButton.icon(
                                   onPressed: () => showTucFormDialog(context),
                                   icon: const Icon(Icons.add),
@@ -281,7 +311,7 @@ class _TucTabsState extends State<_TucTabs> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final canAdd = context.watch<AuthProvider>().can(kPermTucs);
+    final canAdd = context.watch<AuthProvider>().can(kPermTucsAdd);
     return Column(
       children: [
         Row(
@@ -315,6 +345,42 @@ class _TucTabsState extends State<_TucTabs> with TickerProviderStateMixin {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Ícono de la nube: muestra si está sincronizado, esperando conexión o con
+/// error. Al tocarlo fuerza la sincronización.
+class _SyncButton extends StatelessWidget {
+  const _SyncButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<SyncInfo>(
+      valueListenable: SyncService.instance.info,
+      builder: (context, info, _) {
+        final IconData icon;
+        Color? color;
+        if (!info.active || info.error != null) {
+          icon = Icons.cloud_off_outlined;
+          color = Theme.of(context).colorScheme.error;
+        } else if (info.running || info.pending > 0) {
+          icon = Icons.cloud_sync_outlined;
+          color = Colors.orange;
+        } else {
+          icon = Icons.cloud_done_outlined;
+          color = Colors.green;
+        }
+        return IconButton(
+          tooltip: info.label,
+          icon: Icon(icon, color: color),
+          onPressed: () {
+            SyncService.instance.push();
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(info.label)));
+          },
+        );
+      },
     );
   }
 }

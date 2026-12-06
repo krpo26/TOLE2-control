@@ -1,27 +1,41 @@
-/// Permisos de edición que el ADMINISTRADOR le da a cada usuario.
+/// Permisos que el ADMINISTRADOR le da a cada usuario, separados en dos:
+/// - CARGAR: agregar datos nuevos.
+/// - MODIFICAR: cambiar datos que ya están cargados.
 /// Un usuario sin ningún permiso solo puede VER la información.
-/// Con un permiso tildado puede CARGAR y MODIFICAR esa área.
 /// Borrar y administrar usuarios es solo del administrador.
 class PermissionDef {
   final String key;
+  final String group;
   final String label;
   final String description;
 
-  const PermissionDef(this.key, this.label, this.description);
+  const PermissionDef(this.key, this.group, this.label, this.description);
 }
 
-const String kPermTucs = 'perm_tucs';
-const String kPermFuel = 'perm_fuel';
-const String kPermMileage = 'perm_mileage';
-const String kPermNotes = 'perm_notes';
+const String kPermTucsAdd = 'perm_tucs_add';
+const String kPermTucsEdit = 'perm_tucs_edit';
+const String kPermFuelAdd = 'perm_fuel_add';
+const String kPermFuelEdit = 'perm_fuel_edit';
+const String kPermMileageAdd = 'perm_mileage_add';
+const String kPermMileageEdit = 'perm_mileage_edit';
+const String kPermNotesAdd = 'perm_notes_add';
+const String kPermNotesEdit = 'perm_notes_edit';
 
 const List<PermissionDef> kPermissionDefs = [
-  PermissionDef(kPermTucs, 'TUC',
-      'Agregar TUC nuevos y editar el número y la marca de los existentes.'),
-  PermissionDef(kPermFuel, 'Combustible',
-      'Cargar y modificar las cargas de combustible (cantidad de litros).'),
-  PermissionDef(kPermMileage, 'Kilometraje',
-      'Cargar y modificar los registros de kilometraje.'),
-  PermissionDef(kPermNotes, 'Novedades y observaciones',
-      'Agregar novedades y modificar los detalles u observaciones.'),
+  PermissionDef(kPermTucsAdd, 'TUC', 'Cargar TUC',
+      'Agregar TUC nuevos (número y marca).'),
+  PermissionDef(kPermTucsEdit, 'TUC', 'Modificar TUC',
+      'Cambiar el número y la marca de los TUC existentes.'),
+  PermissionDef(kPermFuelAdd, 'Combustible', 'Cargar combustible',
+      'Registrar cargas de combustible nuevas.'),
+  PermissionDef(kPermFuelEdit, 'Combustible', 'Modificar combustible',
+      'Corregir cargas de combustible ya registradas.'),
+  PermissionDef(kPermMileageAdd, 'Kilometraje', 'Cargar kilometraje',
+      'Registrar kilometrajes nuevos.'),
+  PermissionDef(kPermMileageEdit, 'Kilometraje', 'Modificar kilometraje',
+      'Corregir kilometrajes ya registrados.'),
+  PermissionDef(kPermNotesAdd, 'Novedades y observaciones',
+      'Cargar novedades', 'Agregar novedades y observaciones nuevas.'),
+  PermissionDef(kPermNotesEdit, 'Novedades y observaciones',
+      'Modificar novedades', 'Corregir detalles u observaciones ya cargados.'),
 ];

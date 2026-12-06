@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/audit_log.dart';
 import '../models/fuel_log.dart';
+import '../models/handover.dart';
 import '../models/mileage_log.dart';
 import '../models/novelty.dart';
 import '../models/tuc.dart';
@@ -10,6 +11,9 @@ import '../models/user_account.dart';
 
 /// Capa de persistencia local (SQLite). Funciona 100% offline.
 class DatabaseHelper {
+  /// La nube se engancha acá para subir los cambios apenas se guardan.
+  static void Function()? onLocalChange;
+
   DatabaseHelper._internal();
   static final DatabaseHelper instance = DatabaseHelper._internal();
 
@@ -22,13 +26,14 @@ class DatabaseHelper {
     final path = join(dbPath, 'relevamiento_tuc.db');
     return openDatabase(
       path,
-      version: 1,
+      version: 3,
       onConfigure: (db) async {
         // Para que al borrar un TUC se borren también sus cargas,
         // kilometrajes y novedades (ON DELETE CASCADE).
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
   }
 
@@ -110,9 +115,59 @@ class DatabaseHelper {
         entity_label TEXT NOT NULL
       )
     ''');
+    await _createHandovers(db);
+    await _createSyncQueue(db);
     await db.execute('CREATE INDEX idx_fuel_tuc ON fuel_logs (tuc_id, date)');
     await db.execute('CREATE INDEX idx_km_tuc ON mileage_logs (tuc_id, date)');
     await db.execute('CREATE INDEX idx_nov_tuc ON novelties (tuc_id, date)');
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) await _createHandovers(db);
+    if (oldVersion < 3) {
+      await _createSyncQueue(db);
+      // Los usuarios ahora viven en la nube: las cuentas locales viejas
+      // ya no sirven (el admin se crea de nuevo, con el código).
+      await db.delete('users');
+    }
+  }
+
+  /// Cola de cambios locales pendientes de subir a la nube.
+  Future<void> _createSyncQueue(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_queue (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tbl TEXT NOT NULL,
+        rid TEXT NOT NULL,
+        op TEXT NOT NULL
+      )
+    ''');
+  }
+
+  /// Relevos (ingreso / egreso de TUC).
+  Future<void> _createHandovers(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS handovers (
+        id TEXT PRIMARY KEY,
+        tuc_id TEXT NOT NULL,
+        taken_at TEXT NOT NULL,
+        surveyor TEXT NOT NULL DEFAULT '',
+        relieved_person TEXT NOT NULL DEFAULT '',
+        location TEXT NOT NULL DEFAULT '',
+        start_km INTEGER,
+        start_fuel_level TEXT,
+        start_fuel_liters REAL,
+        left_at TEXT,
+        end_km INTEGER,
+        end_fuel_level TEXT,
+        end_fuel_liters REAL,
+        created_by TEXT,
+        closed_by TEXT,
+        FOREIGN KEY (tuc_id) REFERENCES tucs (id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_handover_tuc ON handovers (tuc_id, taken_at)');
   }
 
   // ------------------------------ Usuarios ------------------------------
@@ -180,16 +235,32 @@ class DatabaseHelper {
   Future<void> insertTuc(Tuc t) async {
     final db = await database;
     await db.insert('tucs', t.toMap());
+    await _enqueue('tucs', t.id, 'up');
   }
 
   Future<void> updateTuc(Tuc t) async {
     final db = await database;
     await db.update('tucs', t.toMap(), where: 'id = ?', whereArgs: [t.id]);
+    await _enqueue('tucs', t.id, 'up');
   }
 
   Future<void> deleteTuc(String id) async {
     final db = await database;
+    // Las filas hijas se borran en cascada: se avisa a la nube de cada una.
+    for (final t in const [
+      'handovers',
+      'fuel_logs',
+      'mileage_logs',
+      'novelties'
+    ]) {
+      final rows = await db.query(t,
+          columns: ['id'], where: 'tuc_id = ?', whereArgs: [id]);
+      for (final r in rows) {
+        await _enqueue(t, r['id'] as String, 'del');
+      }
+    }
     await db.delete('tucs', where: 'id = ?', whereArgs: [id]);
+    await _enqueue('tucs', id, 'del');
   }
 
   // ----------------------------- Combustible ----------------------------
@@ -204,16 +275,19 @@ class DatabaseHelper {
   Future<void> insertFuel(FuelLog l) async {
     final db = await database;
     await db.insert('fuel_logs', l.toMap());
+    await _enqueue('fuel_logs', l.id, 'up');
   }
 
   Future<void> updateFuel(FuelLog l) async {
     final db = await database;
     await db.update('fuel_logs', l.toMap(), where: 'id = ?', whereArgs: [l.id]);
+    await _enqueue('fuel_logs', l.id, 'up');
   }
 
   Future<void> deleteFuel(String id) async {
     final db = await database;
     await db.delete('fuel_logs', where: 'id = ?', whereArgs: [id]);
+    await _enqueue('fuel_logs', id, 'del');
   }
 
   // ----------------------------- Kilometraje ----------------------------
@@ -228,17 +302,20 @@ class DatabaseHelper {
   Future<void> insertMileage(MileageLog l) async {
     final db = await database;
     await db.insert('mileage_logs', l.toMap());
+    await _enqueue('mileage_logs', l.id, 'up');
   }
 
   Future<void> updateMileage(MileageLog l) async {
     final db = await database;
     await db
         .update('mileage_logs', l.toMap(), where: 'id = ?', whereArgs: [l.id]);
+    await _enqueue('mileage_logs', l.id, 'up');
   }
 
   Future<void> deleteMileage(String id) async {
     final db = await database;
     await db.delete('mileage_logs', where: 'id = ?', whereArgs: [id]);
+    await _enqueue('mileage_logs', id, 'del');
   }
 
   // ------------------------------ Novedades -----------------------------
@@ -253,16 +330,179 @@ class DatabaseHelper {
   Future<void> insertNovelty(Novelty n) async {
     final db = await database;
     await db.insert('novelties', n.toMap());
+    await _enqueue('novelties', n.id, 'up');
   }
 
   Future<void> updateNovelty(Novelty n) async {
     final db = await database;
     await db.update('novelties', n.toMap(), where: 'id = ?', whereArgs: [n.id]);
+    await _enqueue('novelties', n.id, 'up');
   }
 
   Future<void> deleteNovelty(String id) async {
     final db = await database;
     await db.delete('novelties', where: 'id = ?', whereArgs: [id]);
+    await _enqueue('novelties', id, 'del');
+  }
+
+  // -------------------------- Relevos (ingreso/egreso) --------------------
+
+  Future<List<Handover>> getHandovers(String tucId) async {
+    final db = await database;
+    final rows = await db.query('handovers',
+        where: 'tuc_id = ?', whereArgs: [tucId], orderBy: 'taken_at DESC');
+    return rows.map(Handover.fromMap).toList();
+  }
+
+  Future<List<Handover>> getOpenHandovers() async {
+    final db = await database;
+    final rows = await db.query('handovers',
+        where: 'left_at IS NULL', orderBy: 'taken_at DESC');
+    return rows.map(Handover.fromMap).toList();
+  }
+
+  Future<void> insertHandover(Handover h) async {
+    final db = await database;
+    await db.insert('handovers', h.toMap());
+    await _enqueue('handovers', h.id, 'up');
+  }
+
+  Future<void> updateHandover(Handover h) async {
+    final db = await database;
+    await db
+        .update('handovers', h.toMap(), where: 'id = ?', whereArgs: [h.id]);
+    await _enqueue('handovers', h.id, 'up');
+  }
+
+  // ------------------------- Sincronización con la nube ------------------
+
+  /// Tablas de datos que se sincronizan con la nube.
+  static const List<String> syncTables = [
+    'tucs',
+    'handovers',
+    'fuel_logs',
+    'mileage_logs',
+    'novelties',
+    'audit_logs',
+  ];
+
+  Future<void> _enqueue(String table, String id, String op) async {
+    final db = await database;
+    await db.insert('sync_queue', {'tbl': table, 'rid': id, 'op': op});
+    onLocalChange?.call();
+  }
+
+  Future<List<Map<String, Object?>>> pendingQueue() async {
+    final db = await database;
+    return db.query('sync_queue', orderBy: 'id ASC');
+  }
+
+  Future<int> pendingCount() async {
+    final db = await database;
+    return Sqflite.firstIntValue(
+            await db.rawQuery('SELECT COUNT(*) FROM sync_queue')) ??
+        0;
+  }
+
+  Future<void> deleteQueueUpTo(int id) async {
+    final db = await database;
+    await db.delete('sync_queue', where: 'id <= ?', whereArgs: [id]);
+  }
+
+  /// Ids con cambios locales todavía sin subir (no se pisan con lo de la nube).
+  Future<Set<String>> pendingIds(String table) async {
+    final db = await database;
+    final rows = await db.query('sync_queue',
+        columns: ['rid'], where: 'tbl = ?', whereArgs: [table]);
+    return rows.map((r) => r['rid'] as String).toSet();
+  }
+
+  Future<Map<String, Object?>?> getRow(String table, String id) async {
+    final db = await database;
+    final rows = await db.query(table, where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : Map<String, Object?>.from(rows.first);
+  }
+
+  final Map<String, Set<String>> _columns = {};
+
+  Future<Set<String>> _tableColumns(String table) async {
+    final cached = _columns[table];
+    if (cached != null) return cached;
+    final db = await database;
+    final rows = await db.rawQuery('PRAGMA table_info($table)');
+    final cols = rows.map((r) => r['name'] as String).toSet();
+    _columns[table] = cols;
+    return cols;
+  }
+
+  /// Aplica un dato que llegó de la nube SIN volver a subirlo. Devuelve
+  /// false si no se pudo (ej.: todavía no llegó el TUC al que pertenece).
+  Future<bool> applyRemoteUpsert(
+      String table, Map<String, Object?> data) async {
+    final db = await database;
+    final cols = await _tableColumns(table);
+    final row = <String, Object?>{
+      for (final e in data.entries)
+        if (cols.contains(e.key)) e.key: e.value,
+    };
+    final id = row['id'];
+    if (id == null) return true;
+    try {
+      // update + insert (y no "replace") para no disparar el borrado en
+      // cascada de las filas hijas.
+      final n = await db.update(table, row, where: 'id = ?', whereArgs: [id]);
+      if (n == 0) await db.insert(table, row);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> applyRemoteDelete(String table, String id) async {
+    final db = await database;
+    await db.delete(table, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Marca TODO lo local para subirlo (primer uso de la nube en el
+  /// celular del admin, o después de restaurar un respaldo).
+  Future<int> enqueueAllLocal() async {
+    final db = await database;
+    var n = 0;
+    for (final t in syncTables) {
+      if (t == 'audit_logs') continue;
+      final rows = await db.query(t, columns: ['id']);
+      for (final r in rows) {
+        await db.insert(
+            'sync_queue', {'tbl': t, 'rid': r['id'] as String, 'op': 'up'});
+        n++;
+      }
+    }
+    if (n > 0) onLocalChange?.call();
+    return n;
+  }
+
+  /// Borra los datos locales de relevamiento (un celular de usuario que
+  /// se conecta por primera vez parte de lo que hay en la nube).
+  Future<void> clearBusinessData() async {
+    final db = await database;
+    for (final t in backupTables.reversed) {
+      if (t == 'users') continue;
+      await db.delete(t);
+    }
+    await db.delete('sync_queue');
+  }
+
+  /// Guarda/actualiza el perfil de un usuario traído de la nube.
+  Future<void> upsertUserCache(UserAccount u) async {
+    final db = await database;
+    final n =
+        await db.update('users', u.toMap(), where: 'id = ?', whereArgs: [u.id]);
+    if (n == 0) {
+      // Si hubiera otro usuario con ese nombre (cuenta vieja), se reemplaza.
+      await db.delete('users',
+          where: 'username = ? COLLATE NOCASE', whereArgs: [u.username]);
+      await db.insert('users', u.toMap());
+    }
   }
 
   // ---------------------- Lugares usados anteriormente --------------------
@@ -275,6 +515,7 @@ class DatabaseHelper {
         SELECT location, date AS d FROM fuel_logs
         UNION ALL SELECT location, date AS d FROM mileage_logs
         UNION ALL SELECT location, date AS d FROM novelties
+        UNION ALL SELECT location, taken_at AS d FROM handovers
       )
       WHERE TRIM(location) <> ''
       GROUP BY location
@@ -289,6 +530,7 @@ class DatabaseHelper {
   Future<void> insertAudit(AuditLog a) async {
     final db = await database;
     await db.insert('audit_logs', a.toMap());
+    await _enqueue('audit_logs', a.id, 'up');
   }
 
   Future<List<AuditLog>> getAudit({int limit = 300}) async {
@@ -305,6 +547,7 @@ class DatabaseHelper {
   static const List<String> backupTables = [
     'users',
     'tucs',
+    'handovers',
     'fuel_logs',
     'mileage_logs',
     'novelties',
