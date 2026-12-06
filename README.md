@@ -99,3 +99,9 @@ Notas:
 ## Tema y letra
 
 Menú ⋮ → **Tema y letra**: tema claro / oscuro / del sistema, color, tipo de letra y tamaño. Se guarda en cada celular.
+
+## Respaldo en Google Drive (admin)
+
+Menú ⋮ → **Respaldo en Google Drive** → *Elegir cuenta de Google Drive*: el admin elige el Drive donde se guarda el
+respaldo (carpeta privada). Si todavía no eligió uno, la app se lo ofrece al abrir (y vuelve a preguntar a los 3 días).
+Mientras use la app como admin se sube solo cada 15 minutos. Configuración de Google en `DRIVE.md`.

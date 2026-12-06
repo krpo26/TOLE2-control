@@ -7,7 +7,8 @@ import '../providers/appearance_provider.dart';
 enum AppLogoKind { login, interfaceTop }
 
 /// Logo de la app: el que eligió el admin para ese lugar (inicio o
-/// interfaz) o, si no eligió ninguno, el logo de fábrica.
+/// interfaz) o, si no eligió ninguno, el logo de fábrica (el escudo del
+/// Parque Automotor en el ingreso).
 class AppLogo extends StatelessWidget {
   final double height;
   final AppLogoKind kind;
@@ -23,6 +24,15 @@ class AppLogo extends StatelessWidget {
     if (bytes != null) {
       return Image.memory(bytes,
           height: height, fit: BoxFit.contain, gaplessPlayback: true);
+    }
+    // Logo de fábrica de la pantalla de ingreso: el escudo del Parque
+    // Automotor. En la barra superior se mantiene el ícono simple.
+    if (kind == AppLogoKind.login) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(height * 0.12),
+        child: Image.asset('assets/images/logo_ingreso.jpg',
+            height: height, width: height, fit: BoxFit.cover),
+      );
     }
     final scheme = Theme.of(context).colorScheme;
     return Container(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/permissions.dart';
 import '../models/tuc.dart';
@@ -53,6 +54,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Al administrador que todavía no eligió un Google Drive se le ofrece
+  /// elegirlo (si dice "Más tarde", se vuelve a preguntar a los 3 días).
+  Future<void> _promptDrive() async {
+    if (!context.read<AuthProvider>().isAdmin) return;
+    if (await DriveBackupService.instance.isConfigured()) return;
+    final prefs = await SharedPreferences.getInstance();
+    final until =
+        DateTime.tryParse(prefs.getString('drive_prompt_until') ?? '');
+    if (until != null && DateTime.now().isBefore(until)) return;
+    if (!mounted) return;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.cloud_upload_outlined),
+        title: const Text('Respaldo en Google Drive'),
+        content: const Text(
+            'Elegí el Google Drive donde querés guardar el respaldo en la '
+            'nube. Es una carpeta privada: solo la ves vos.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Más tarde')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Elegir Drive')),
+        ],
+      ),
+    );
+    await prefs.setString('drive_prompt_until',
+        DateTime.now().add(const Duration(days: 3)).toIso8601String());
+    if (go == true && mounted) {
+      Navigator.push(
+          context, MaterialPageRoute(builder: (_) => const BackupScreen()));
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
@@ -74,6 +111,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _autoBackup();
+      _promptDrive();
       NotificationService.instance.checkForCurrentUser();
       context.read<TucProvider>().load();
       context.read<SurveyProvider>().load(context.read<AuthProvider>().username);
@@ -203,7 +241,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     value: _MenuAction.backup,
                     child: ListTile(
                         leading: Icon(Icons.cloud_sync_outlined),
-                        title: Text('Respaldo y exportación'))),
+                        title: Text('Respaldo en Google Drive'))),
                 PopupMenuItem(
                     value: _MenuAction.logos,
                     child: ListTile(

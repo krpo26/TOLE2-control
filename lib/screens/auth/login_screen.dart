@@ -63,7 +63,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Center(child: AppLogo()),
+                  const Center(child: AppLogo(height: 150)),
                   const SizedBox(height: 12),
                   const Text(kAppTitle,
                       textAlign: TextAlign.center,

@@ -5,7 +5,15 @@ El respaldo en Drive lo usa **solo el administrador**: elige la cuenta de Google
 **"Relevamiento TUC - Respaldo"** con un archivo que se va actualizando (Drive guarda el historial de
 versiones). No se comparte con nadie y la app solo ve los archivos que ella misma creó (permiso `drive.file`).
 
-Para que Google acepte la app hay que registrarla. **No hace falta Firebase.**
+Para que Google acepte la app hay que registrarla. Como la app ya usa el proyecto de Google Cloud de
+Firebase (`relevamiento-tuc`), buena parte ya está hecha:
+
+- Al cargar el SHA-1 en Firebase (Configuración del proyecto → Tus apps), Firebase crea solo el
+  *ID de cliente de OAuth Android* (paso 5). Se puede verificar en Google Cloud → APIs y servicios → Credenciales.
+- Falta **habilitar Google Drive API** (paso 3) y configurar la **pantalla de consentimiento** (paso 4) en
+  ese mismo proyecto, agregando como usuario de prueba el mail del Drive que va a elegir el admin.
+
+Pasos completos:
 
 1. **SHA-1 de la firma.** En Codemagic, el último paso del build ("Mostrar firma del APK") imprime
    `SHA1: ...`. También sirve:
