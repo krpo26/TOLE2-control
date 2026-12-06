@@ -27,12 +27,12 @@ contraseñas con PBKDF2, sesión en almacenamiento seguro, build en Codemagic).
      **deja automáticamente** (también hay un botón *Dejar TUC* arriba de la pantalla). Si alguien ya estaba a
      cargo de ese TUC en este celular, se cierra su relevo. El administrador no tiene el bloqueo y puede
      cerrar un relevo abierto. Queda el historial de relevos.
-   - **Combustible:** cantidad cargada (litros), fecha/hora, quién releva, dónde. Totales del mes y general.
-     Arriba muestra el **combustible aproximado de inicio** del relevo.
-   - **Kilometraje:** km, fecha/hora, quién releva, dónde. Arriba muestra el **kilometraje de inicio** y
-     el recorrido desde ahí. Muestra la diferencia con el registro anterior y avisa si el km es menor
-     al último o al de inicio.
-   - **Novedades:** detalle u observación. Al escribir se **compara en vivo** con lo ya cargado de ese TUC
+   - **Combustible:** una sola pestaña para combustible y kilometraje. Cada carga lleva **cantidad de litros**,
+     **kilómetros** y **estación de servicio**, más fecha y hora, y queda **a nombre de quien se hizo cargo del TUC**
+     (no se escribe). Arriba muestra el combustible y los km de inicio, litros del mes, total cargado, último
+     kilometraje y recorrido; cada carga indica los km recorridos desde la anterior y avisa si el km es menor.
+   - **Novedades:** al cargar solo se escribe el detalle (fecha, quien releva y dónde se completan solos) y se ve
+     la lista de novedades ya registradas. Al escribir se **compara en vivo** con lo ya cargado de ese TUC
      (sin importar mayúsculas, tildes ni puntuación): si ya existe uno igual o muy parecido muestra
      **REPETIDO** y **no deja guardar**. Las novedades viejas ya marcadas como VIEJAS siguen en el listado.
 6. **Respaldo y exportación (solo admin):** menú ⋮ → *Respaldo y exportación*. El admin elige la cuenta de
@@ -95,3 +95,7 @@ Notas:
 - Después de **restaurar un respaldo**, usar el menú *Subir datos a la nube*.
 - Cada usuario puede cargar o modificar solo lo que el admin le habilitó, y eso también lo exige la nube
   (las reglas), no solo la app.
+
+## Tema y letra
+
+Menú ⋮ → **Tema y letra**: tema claro / oscuro / del sistema, color, tipo de letra y tamaño. Se guarda en cada celular.

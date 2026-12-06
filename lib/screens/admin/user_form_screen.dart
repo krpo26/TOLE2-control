@@ -37,7 +37,11 @@ class _UserFormScreenState extends State<UserFormScreen> {
     _userCtrl = TextEditingController(text: widget.user?.username ?? '');
     _perms = {
       for (final p in kPermissionDefs)
-        if (widget.user?.can(p.key) ?? false) p.key,
+        if ((widget.user?.can(p.key) ?? false) ||
+            // El kilometraje ahora va junto con el combustible.
+            (p.key == kPermFuelAdd && (widget.user?.can(kPermMileageAdd) ?? false)) ||
+            (p.key == kPermFuelEdit && (widget.user?.can(kPermMileageEdit) ?? false)))
+          p.key,
     };
     _active = widget.user?.active ?? true;
   }

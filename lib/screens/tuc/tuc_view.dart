@@ -8,12 +8,11 @@ import '../../providers/tuc_provider.dart';
 import '../../widgets/common.dart';
 import 'fuel_tab.dart';
 import 'handover_tab.dart';
-import 'mileage_tab.dart';
 import 'novelties_tab.dart';
 import 'tuc_form_dialog.dart';
 
 /// Contenido de la solapa de un TUC: pestañas Relevo (ingreso / egreso),
-/// Combustible, Kilometraje y Novedades (detalles u observaciones).
+/// Combustible (litros, kilómetros y estación) y Novedades.
 class TucView extends StatefulWidget {
   final Tuc tuc;
   const TucView({super.key, required this.tuc});
@@ -60,7 +59,7 @@ class _TucViewState extends State<TucView> with AutomaticKeepAliveClientMixin {
     final inCharge = mine != null && mine.tucId == tuc.id;
 
     return DefaultTabController(
-      length: 4,
+      length: 3,
       child: Column(
         children: [
           Padding(
@@ -111,7 +110,6 @@ class _TucViewState extends State<TucView> with AutomaticKeepAliveClientMixin {
             tabs: [
               Tab(icon: Icon(Icons.swap_horiz), text: 'Relevo'),
               Tab(icon: Icon(Icons.local_gas_station), text: 'Combustible'),
-              Tab(icon: Icon(Icons.speed), text: 'Kilometraje'),
               Tab(icon: Icon(Icons.notes), text: 'Novedades'),
             ],
           ),
@@ -120,7 +118,6 @@ class _TucViewState extends State<TucView> with AutomaticKeepAliveClientMixin {
               children: [
                 HandoverTab(tuc: tuc),
                 FuelTab(tuc: tuc),
-                MileageTab(tuc: tuc),
                 NoveltiesTab(tuc: tuc),
               ],
             ),

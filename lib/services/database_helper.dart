@@ -26,7 +26,7 @@ class DatabaseHelper {
     final path = join(dbPath, 'relevamiento_tuc.db');
     return openDatabase(
       path,
-      version: 3,
+      version: 4,
       onConfigure: (db) async {
         // Para que al borrar un TUC se borren también sus cargas,
         // kilometrajes y novedades (ON DELETE CASCADE).
@@ -64,6 +64,8 @@ class DatabaseHelper {
         tuc_id TEXT NOT NULL,
         date TEXT NOT NULL,
         liters REAL NOT NULL,
+        km INTEGER,
+        station TEXT NOT NULL DEFAULT '',
         surveyor TEXT NOT NULL DEFAULT '',
         location TEXT NOT NULL DEFAULT '',
         created_by TEXT,
@@ -129,6 +131,12 @@ class DatabaseHelper {
       // Los usuarios ahora viven en la nube: las cuentas locales viejas
       // ya no sirven (el admin se crea de nuevo, con el código).
       await db.delete('users');
+    }
+    if (oldVersion < 4) {
+      // Combustible y kilometraje en una sola carga.
+      await db.execute('ALTER TABLE fuel_logs ADD COLUMN km INTEGER');
+      await db.execute(
+          "ALTER TABLE fuel_logs ADD COLUMN station TEXT NOT NULL DEFAULT ''");
     }
   }
 

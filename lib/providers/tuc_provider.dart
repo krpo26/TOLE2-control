@@ -277,51 +277,91 @@ class TucProvider extends ChangeNotifier {
 
   // ----------------------------- Combustible ----------------------------
 
+  /// Nombre de quien está a cargo del TUC (a quien queda registrada la
+  /// carga). Si nadie se hizo cargo, [fallback].
+  String responsibleFor(String tucId, {String fallback = ''}) {
+    final open = openHandoverOf(tucId);
+    if (open != null && open.surveyor.trim().isNotEmpty) return open.surveyor;
+    return fallback;
+  }
+
+  String locationFor(String tucId, {String fallback = ''}) {
+    final open = openHandoverOf(tucId);
+    if (open != null && open.location.trim().isNotEmpty) return open.location;
+    return fallback;
+  }
+
+  /// Carga de combustible con kilometraje y estación. El kilometraje
+  /// también queda como registro de kilometraje (mismo id) para que las
+  /// alertas y el recorrido sigan funcionando.
   Future<void> saveFuel({
     FuelLog? existing,
     required String tucId,
     required DateTime date,
     required double liters,
+    int? km,
+    String station = '',
     required String surveyor,
     required String location,
     required String actor,
   }) async {
     final now = DateTime.now();
+    final id = existing?.id ?? _uuid.v4();
+    final log = FuelLog(
+      id: id,
+      tucId: tucId,
+      date: date,
+      liters: liters,
+      km: km,
+      station: station.trim(),
+      surveyor: surveyor.trim(),
+      location: location.trim(),
+      createdBy: existing?.createdBy ?? actor,
+      createdAt: existing?.createdAt ?? now,
+      updatedBy: existing == null ? null : actor,
+      updatedAt: existing == null ? null : now,
+    );
     if (existing == null) {
-      await _db.insertFuel(FuelLog(
-        id: _uuid.v4(),
-        tucId: tucId,
-        date: date,
-        liters: liters,
-        surveyor: surveyor.trim(),
-        location: location.trim(),
-        createdBy: actor,
-        createdAt: now,
-      ));
+      await _db.insertFuel(log);
     } else {
-      await _db.updateFuel(FuelLog(
-        id: existing.id,
+      await _db.updateFuel(log);
+    }
+    final twinExists = (await _db.getMileage(tucId)).any((m) => m.id == id);
+    if (km != null) {
+      final m = MileageLog(
+        id: id,
         tucId: tucId,
         date: date,
-        liters: liters,
+        km: km,
         surveyor: surveyor.trim(),
         location: location.trim(),
-        createdBy: existing.createdBy,
-        createdAt: existing.createdAt,
-        updatedBy: actor,
-        updatedAt: now,
-      ));
+        createdBy: existing?.createdBy ?? actor,
+        createdAt: existing?.createdAt ?? now,
+        updatedBy: existing == null ? null : actor,
+        updatedAt: existing == null ? null : now,
+      );
+      if (twinExists) {
+        await _db.updateMileage(m);
+      } else {
+        await _db.insertMileage(m);
+      }
+    } else if (twinExists) {
+      await _db.deleteMileage(id);
     }
     await AuditService.log(
         actor: actor,
         action: existing == null ? 'cargó' : 'modificó',
         entityType: 'Combustible',
-        entityLabel: '${_labelOf(tucId)} · ${fmtLiters(liters)}');
+        entityLabel: '${_labelOf(tucId)} · ${fmtLiters(liters)}'
+            '${km == null ? '' : ' · ${fmtKm(km)}'}');
     await loadTuc(tucId);
   }
 
   Future<void> deleteFuel(FuelLog log, {required String actor}) async {
     await _db.deleteFuel(log.id);
+    if ((await _db.getMileage(log.tucId)).any((m) => m.id == log.id)) {
+      await _db.deleteMileage(log.id);
+    }
     await AuditService.log(
         actor: actor,
         action: 'eliminó',

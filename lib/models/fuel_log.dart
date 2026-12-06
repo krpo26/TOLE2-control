@@ -1,10 +1,13 @@
-/// Una carga de combustible de un TUC.
+/// Una carga de combustible de un TUC, con el kilometraje y la estación
+/// de servicio donde se cargó.
 class FuelLog {
   final String id;
   final String tucId;
   final DateTime date;
   final double liters; // cantidad que se carga
-  final String surveyor; // quién releva
+  final int? km; // kilometraje al cargar
+  final String station; // estación de servicio
+  final String surveyor; // a nombre de quién queda (quien está a cargo)
   final String location; // dónde se releva el TUC
   final String? createdBy; // usuario que cargó el dato
   final DateTime createdAt;
@@ -16,6 +19,8 @@ class FuelLog {
     required this.tucId,
     required this.date,
     required this.liters,
+    this.km,
+    this.station = '',
     required this.surveyor,
     required this.location,
     this.createdBy,
@@ -29,6 +34,8 @@ class FuelLog {
         'tuc_id': tucId,
         'date': date.toIso8601String(),
         'liters': liters,
+        'km': km,
+        'station': station,
         'surveyor': surveyor,
         'location': location,
         'created_by': createdBy,
@@ -42,6 +49,8 @@ class FuelLog {
         tucId: map['tuc_id'] as String,
         date: DateTime.parse(map['date'] as String),
         liters: (map['liters'] as num).toDouble(),
+        km: (map['km'] as num?)?.toInt(),
+        station: (map['station'] as String?) ?? '',
         surveyor: (map['surveyor'] as String?) ?? '',
         location: (map['location'] as String?) ?? '',
         createdBy: map['created_by'] as String?,

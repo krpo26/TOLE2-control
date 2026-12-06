@@ -12,6 +12,7 @@ import 'services/background_service.dart';
 import 'services/notification_service.dart';
 import 'services/screenshot_protection_service.dart';
 import 'services/sync_service.dart';
+import 'providers/theme_provider.dart';
 import 'theme/app_theme.dart';
 import 'utils/constants.dart';
 
@@ -45,13 +46,22 @@ class TucApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => TucProvider()),
         ChangeNotifierProvider(create: (_) => SurveyProvider()),
         ChangeNotifierProvider(create: (_) => AppearanceProvider()..load()),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()..load()),
       ],
-      child: MaterialApp(
+      child: Consumer<ThemeProvider>(
+        builder: (context, t, _) => MaterialApp(
         title: kAppTitle,
         debugShowCheckedModeBanner: false,
-        themeMode: ThemeMode.system,
-        theme: buildAppTheme(Brightness.light),
-        darkTheme: buildAppTheme(Brightness.dark),
+        themeMode: t.mode,
+        theme: buildAppTheme(Brightness.light,
+            seed: t.seed, fontFamily: t.fontFamily),
+        darkTheme: buildAppTheme(Brightness.dark,
+            seed: t.seed, fontFamily: t.fontFamily),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(t.scale)),
+          child: child ?? const SizedBox.shrink(),
+        ),
         locale: const Locale('es'),
         supportedLocales: const [Locale('es'), Locale('en')],
         localizationsDelegates: const [
@@ -60,6 +70,7 @@ class TucApp extends StatelessWidget {
           GlobalCupertinoLocalizations.delegate,
         ],
         home: const AuthGate(),
+        ),
       ),
     );
   }

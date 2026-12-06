@@ -56,8 +56,8 @@ service cloud.firestore {
     }
     match /mileage_logs/{id} {
       allow read: if active();
-      allow create: if has('perm_mileage_add');
-      allow update: if has('perm_mileage_edit');
+      allow create: if has('perm_mileage_add') || has('perm_fuel_add');
+      allow update: if has('perm_mileage_edit') || has('perm_fuel_edit');
       allow delete: if isAdmin();
     }
     match /novelties/{id} {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/fuel_log.dart';
+import '../../models/mileage_log.dart';
 import '../../models/permissions.dart';
 import '../../models/tuc.dart';
 import '../../providers/auth_provider.dart';
@@ -11,9 +12,28 @@ import '../../utils/formatters.dart';
 import '../../widgets/common.dart';
 import '../../widgets/entry_sheet.dart';
 import '../../widgets/start_info_card.dart';
+import 'mileage_tab.dart';
 
-/// Pestaña COMBUSTIBLE de un TUC: cantidad de litros que se carga,
-/// quién releva y dónde.
+/// Un renglón de la lista: una carga de combustible (con su kilometraje y
+/// estación) o un kilometraje suelto cargado antes de unir las pestañas.
+class _Entry {
+  final DateTime date;
+  final FuelLog? fuel;
+  final MileageLog? mileage;
+  _Entry.fuel(FuelLog f)
+      : date = f.date,
+        fuel = f,
+        mileage = null;
+  _Entry.km(MileageLog m)
+      : date = m.date,
+        fuel = null,
+        mileage = m;
+
+  int? get km => fuel != null ? fuel!.km : mileage!.km;
+}
+
+/// Pestaña COMBUSTIBLE: cada carga lleva litros, kilómetros y estación de
+/// servicio, con fecha y hora, a nombre de quien se hizo cargo del TUC.
 class FuelTab extends StatelessWidget {
   final Tuc tuc;
   const FuelTab({super.key, required this.tuc});
@@ -22,108 +42,209 @@ class FuelTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final tp = context.watch<TucProvider>();
     final auth = context.watch<AuthProvider>();
-    final logs = tp.fuelOf(tuc.id);
+    final fuel = tp.fuelOf(tuc.id);
+    final fuelIds = fuel.map((f) => f.id).toSet();
+    final loose =
+        tp.mileageOf(tuc.id).where((m) => !fuelIds.contains(m.id)).toList();
+    final entries = <_Entry>[
+      for (final f in fuel) _Entry.fuel(f),
+      for (final m in loose) _Entry.km(m),
+    ]..sort((a, b) => b.date.compareTo(a.date));
+
     final locked = tp.isLockedFor(tuc.id,
         username: auth.username, isAdmin: auth.isAdmin);
-    final canAdd = auth.can(kPermFuelAdd) && !locked;
-    final canEdit = auth.can(kPermFuelEdit) && !locked;
+    final canAdd =
+        (auth.can(kPermFuelAdd) || auth.can(kPermMileageAdd)) && !locked;
+    final canEdit =
+        (auth.can(kPermFuelEdit) || auth.can(kPermMileageEdit)) && !locked;
     final start = tp.latestHandoverOf(tuc.id);
+    final startKm = start?.startKm;
 
     final now = DateTime.now();
-    final monthTotal = logs
+    final monthTotal = fuel
         .where((l) => l.date.year == now.year && l.date.month == now.month)
         .fold<double>(0, (s, l) => s + l.liters);
-    final total = logs.fold<double>(0, (s, l) => s + l.liters);
+    final total = fuel.fold<double>(0, (s, l) => s + l.liters);
+    final kms = [for (final e in entries) if (e.km != null) e.km!];
+    final lastKm = kms.isEmpty ? null : kms.reduce((a, b) => a > b ? a : b);
+    final firstKm = startKm ??
+        (kms.isEmpty ? null : kms.reduce((a, b) => a < b ? a : b));
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: canAdd
           ? FloatingActionButton.extended(
-              onPressed: () => _openForm(context, null),
+              onPressed: () => showEntrySheet<void>(
+                  context, (_) => FuelFormSheet(tuc: tuc)),
               icon: const Icon(Icons.local_gas_station),
               label: const Text('Cargar combustible'),
             )
           : null,
-      body: (logs.isEmpty && start == null)
-          ? const EmptyState(
-              icon: Icons.local_gas_station_outlined,
-              message: 'Todavía no hay cargas de combustible para este TUC.')
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+        children: [
+          if (start != null)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (start != null)
-                  StartInfoCard(
+                Expanded(
+                  child: StartInfoCard(
                     icon: Icons.local_gas_station_outlined,
                     title: 'Combustible al inicio (aprox.)',
                     value: start.startFuelText,
-                    subtitle: 'Inicio del relevo: ${fmtDateTime(start.takenAt)} '
-                        '· ${start.surveyor}',
                   ),
-                if (logs.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 32),
-                    child: EmptyState(
-                        icon: Icons.local_gas_station_outlined,
-                        message:
-                            'Todavía no hay cargas de combustible para este TUC.'),
-                  )
-                else ...[
-                  Row(
-                    children: [
-                      Expanded(
-                          child: _SummaryCard(
-                              title: 'Este mes', value: fmtLiters(monthTotal))),
-                      const SizedBox(width: 8),
-                      Expanded(
-                          child: _SummaryCard(
-                              title: 'Total cargado',
-                              value: fmtLiters(total))),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  for (final l in logs)
-                    Card(
-                      child: ListTile(
-                        onTap: () => canEdit
-                            ? _openForm(context, l)
-                            : showReadOnlyDetail(context,
-                                title: 'Carga de combustible',
-                                lines: [
-                                  'Cantidad: ${fmtLiters(l.liters)}',
-                                  'Fecha: ${fmtDateTime(l.date)}',
-                                  'Relevó: ${l.surveyor}',
-                                  'Dónde: ${l.location}',
-                                ]),
-                        leading: const CircleAvatar(
-                            child: Icon(Icons.local_gas_station)),
-                        title: Text(fmtLiters(l.liters),
-                            style: const TextStyle(
-                                fontSize: 20, fontWeight: FontWeight.bold)),
-                        subtitle: Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: MetaLines(
-                            date: l.date,
-                            surveyor: l.surveyor,
-                            location: l.location,
-                            createdBy: l.createdBy,
-                            updatedBy: l.updatedBy,
-                            updatedAt: l.updatedAt,
-                          ),
-                        ),
-                        isThreeLine: true,
-                        trailing: Icon(canEdit ? Icons.edit_outlined : null,
-                            size: 20),
-                      ),
+                ),
+                if (startKm != null) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: StartInfoCard(
+                      icon: Icons.flag_outlined,
+                      title: 'Kilómetros al inicio',
+                      value: fmtKm(startKm),
                     ),
+                  ),
                 ],
               ],
             ),
+          if (entries.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 32),
+              child: EmptyState(
+                  icon: Icons.local_gas_station_outlined,
+                  message: 'Todavía no hay cargas de combustible para este TUC.'),
+            )
+          else ...[
+            Row(
+              children: [
+                Expanded(
+                    child: _SummaryCard(
+                        title: 'Litros este mes', value: fmtLiters(monthTotal))),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: _SummaryCard(
+                        title: 'Total cargado', value: fmtLiters(total))),
+              ],
+            ),
+            if (lastKm != null)
+              Row(
+                children: [
+                  Expanded(
+                      child: _SummaryCard(
+                          title: 'Último kilometraje', value: fmtKm(lastKm))),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: _SummaryCard(
+                          title: 'Recorrido registrado',
+                          value: firstKm == null
+                              ? '—'
+                              : fmtKm(lastKm - firstKm))),
+                ],
+              ),
+            const SizedBox(height: 8),
+            for (var i = 0; i < entries.length; i++)
+              _EntryTile(
+                tuc: tuc,
+                entry: entries[i],
+                // Kilómetros desde el registro anterior que tenga km.
+                kmSincePrev: _kmSincePrev(entries, i),
+                canEdit: canEdit,
+              ),
+          ],
+        ],
+      ),
     );
   }
 
-  void _openForm(BuildContext context, FuelLog? existing) {
-    showEntrySheet<void>(
-        context, (_) => FuelFormSheet(tuc: tuc, existing: existing));
+  static int? _kmSincePrev(List<_Entry> entries, int i) {
+    final km = entries[i].km;
+    if (km == null) return null;
+    for (var j = i + 1; j < entries.length; j++) {
+      final prev = entries[j].km;
+      if (prev != null) return km - prev;
+    }
+    return null;
+  }
+}
+
+class _EntryTile extends StatelessWidget {
+  final Tuc tuc;
+  final _Entry entry;
+  final int? kmSincePrev;
+  final bool canEdit;
+
+  const _EntryTile({
+    required this.tuc,
+    required this.entry,
+    required this.kmSincePrev,
+    required this.canEdit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final f = entry.fuel;
+    final m = entry.mileage;
+    final muted = Theme.of(context)
+        .textTheme
+        .bodySmall
+        ?.copyWith(color: Theme.of(context).colorScheme.outline);
+
+    final title = f != null
+        ? '${fmtLiters(f.liters)}  ·  ${f.km == null ? 'sin km' : fmtKm(f.km!)}'
+        : fmtKm(m!.km);
+    final lines = <String>[
+      if (f != null && f.station.isNotEmpty) 'Estación: ${f.station}',
+      if (kmSincePrev != null && kmSincePrev! > 0)
+        'Recorrido desde el registro anterior: ${fmtKm(kmSincePrev!)}',
+      if (kmSincePrev != null && kmSincePrev! < 0)
+        'Atención: menor que el registro anterior',
+      'Fecha: ${fmtDateTime(entry.date)}',
+      'A nombre de: ${f?.surveyor ?? m!.surveyor}',
+      if ((f?.createdBy ?? m!.createdBy) != null)
+        'Cargado por: ${f?.createdBy ?? m!.createdBy}',
+      if ((f?.updatedBy ?? m?.updatedBy) != null)
+        'Modificado por: ${f?.updatedBy ?? m?.updatedBy}',
+    ];
+
+    void open() {
+      if (f != null) {
+        if (canEdit) {
+          showEntrySheet<void>(
+              context, (_) => FuelFormSheet(tuc: tuc, existing: f));
+        } else {
+          showReadOnlyDetail(context, title: 'Carga de combustible', lines: [
+            'Litros: ${fmtLiters(f.liters)}',
+            'Kilómetros: ${f.km == null ? '—' : fmtKm(f.km!)}',
+            if (f.station.isNotEmpty) 'Estación: ${f.station}',
+            ...lines.where((l) => l.startsWith('Fecha') || l.startsWith('A nombre')),
+          ]);
+        }
+      } else if (canEdit) {
+        showEntrySheet<void>(
+            context, (_) => MileageFormSheet(tuc: tuc, existing: m));
+      } else {
+        showReadOnlyDetail(context,
+            title: 'Kilometraje', lines: ['Kilómetros: ${fmtKm(m!.km)}', ...lines]);
+      }
+    }
+
+    return Card(
+      child: ListTile(
+        onTap: open,
+        leading: CircleAvatar(
+            child: Icon(f != null ? Icons.local_gas_station : Icons.speed)),
+        title: Text(title,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [for (final l in lines) Text(l, style: muted)],
+          ),
+        ),
+        isThreeLine: true,
+        trailing: canEdit ? const Icon(Icons.edit_outlined, size: 20) : null,
+      ),
+    );
   }
 }
 
@@ -145,8 +266,8 @@ class _SummaryCard extends StatelessWidget {
             Text(title, style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 2),
             Text(value,
-                style: const TextStyle(
-                    fontSize: 20, fontWeight: FontWeight.bold)),
+                style:
+                    const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           ],
         ),
       ),
@@ -154,6 +275,8 @@ class _SummaryCard extends StatelessWidget {
   }
 }
 
+/// Carga de combustible: litros, kilómetros, estación de servicio y fecha
+/// y hora. Queda a nombre de quien está a cargo del TUC (no se escribe).
 class FuelFormSheet extends StatefulWidget {
   final Tuc tuc;
   final FuelLog? existing;
@@ -166,8 +289,8 @@ class FuelFormSheet extends StatefulWidget {
 class _FuelFormSheetState extends State<FuelFormSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _liters;
-  late final TextEditingController _surveyor;
-  late final TextEditingController _location;
+  late final TextEditingController _km;
+  late final TextEditingController _station;
   late DateTime _date;
   bool _saving = false;
 
@@ -175,38 +298,78 @@ class _FuelFormSheetState extends State<FuelFormSheet> {
   void initState() {
     super.initState();
     final e = widget.existing;
-    final survey = context.read<SurveyProvider>();
     _liters = TextEditingController(
         text: e == null ? '' : e.liters.toString().replaceAll('.', ','));
-    _surveyor = TextEditingController(text: e?.surveyor ?? survey.surveyor);
-    _location = TextEditingController(text: e?.location ?? survey.location);
+    _km = TextEditingController(text: e?.km?.toString() ?? '');
+    _station = TextEditingController(text: e?.station ?? '');
     _date = e?.date ?? DateTime.now();
   }
 
   @override
   void dispose() {
     _liters.dispose();
-    _surveyor.dispose();
-    _location.dispose();
+    _km.dispose();
+    _station.dispose();
     super.dispose();
+  }
+
+  /// A nombre de quién queda: quien se hizo cargo del TUC.
+  String _surveyor(TucProvider tp, String actor) {
+    final e = widget.existing;
+    if (e != null) return e.surveyor;
+    final fallback = context.read<SurveyProvider>().surveyor.trim();
+    final who =
+        tp.responsibleFor(widget.tuc.id, fallback: fallback.isEmpty ? actor : fallback);
+    return who;
+  }
+
+  String _location(TucProvider tp) {
+    final e = widget.existing;
+    if (e != null) return e.location;
+    return tp.locationFor(widget.tuc.id,
+        fallback: context.read<SurveyProvider>().location);
   }
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _saving = true);
+    final tp = context.read<TucProvider>();
     final actor = context.read<AuthProvider>().username;
-    final survey = context.read<SurveyProvider>();
-    await context.read<TucProvider>().saveFuel(
-          existing: widget.existing,
-          tucId: widget.tuc.id,
-          date: _date,
-          liters: parseDecimal(_liters.text)!,
-          surveyor: _surveyor.text,
-          location: _location.text,
-          actor: actor,
-        );
-    await survey.update(
-        surveyor: _surveyor.text.trim(), location: _location.text.trim());
+    final km = parseKm(_km.text)!;
+
+    // Avisos de kilometraje (no bloquean).
+    final others = tp
+        .mileageOf(widget.tuc.id)
+        .where((m) => m.id != widget.existing?.id && m.date.isBefore(_date))
+        .toList();
+    final startKm = tp.latestHandoverOf(widget.tuc.id)?.startKm;
+    String? warn;
+    if (others.isNotEmpty && km < others.first.km) {
+      warn = 'El kilometraje anterior es ${fmtKm(others.first.km)} y estás '
+          'cargando ${fmtKm(km)}.';
+    } else if (others.isEmpty && startKm != null && km < startKm) {
+      warn = 'El kilometraje de inicio es ${fmtKm(startKm)} y estás cargando '
+          '${fmtKm(km)}.';
+    }
+    if (warn != null) {
+      final ok = await confirmDialog(context,
+          title: 'Kilometraje menor al anterior',
+          message: '$warn ¿Guardar igual?',
+          confirmLabel: 'Guardar igual');
+      if (!ok || !mounted) return;
+    }
+
+    setState(() => _saving = true);
+    await tp.saveFuel(
+      existing: widget.existing,
+      tucId: widget.tuc.id,
+      date: _date,
+      liters: parseDecimal(_liters.text)!,
+      km: km,
+      station: _station.text,
+      surveyor: _surveyor(tp, actor),
+      location: _location(tp),
+      actor: actor,
+    );
     if (mounted) Navigator.pop(context);
   }
 
@@ -226,14 +389,17 @@ class _FuelFormSheetState extends State<FuelFormSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final isAdmin = context.watch<AuthProvider>().isAdmin;
+    final auth = context.watch<AuthProvider>();
+    final tp = context.read<TucProvider>();
+    final inCharge = tp.openHandoverOf(widget.tuc.id) != null;
+    final who = _surveyor(tp, auth.username);
     return SheetFrame(
       title: widget.existing == null
           ? 'Cargar combustible · ${widget.tuc.label}'
           : 'Modificar carga · ${widget.tuc.label}',
       saving: _saving,
       onSave: _save,
-      onDelete: (widget.existing != null && isAdmin) ? _delete : null,
+      onDelete: (widget.existing != null && auth.isAdmin) ? _delete : null,
       children: [
         Form(
           key: _formKey,
@@ -246,8 +412,8 @@ class _FuelFormSheetState extends State<FuelFormSheet> {
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(
- border: const OutlineInputBorder(),
-                  labelText: 'Cantidad que carga (litros)',
+                  border: OutlineInputBorder(),
+                  labelText: 'Cantidad de litros',
                   prefixIcon: Icon(Icons.local_gas_station_outlined),
                   suffixText: 'L',
                 ),
@@ -259,14 +425,63 @@ class _FuelFormSheetState extends State<FuelFormSheet> {
                 },
               ),
               const SizedBox(height: 14),
+              TextFormField(
+                controller: _km,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  border: const OutlineInputBorder(),
+                  labelText: 'Kilómetros',
+                  helperText: _kmHint(tp),
+                  prefixIcon: const Icon(Icons.speed),
+                  suffixText: 'km',
+                ),
+                validator: (v) {
+                  final n = parseKm(v ?? '');
+                  if (n == null || n < 0) return 'Ingresá el kilometraje';
+                  if (n > 9999999) return 'El valor parece demasiado alto';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _station,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  labelText: 'Estación de servicio',
+                  prefixIcon: Icon(Icons.local_gas_station),
+                ),
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? 'Escribí la estación de servicio'
+                    : null,
+              ),
+              const SizedBox(height: 14),
               DateTimeField(
                   value: _date, onChanged: (d) => setState(() => _date = d)),
               const SizedBox(height: 14),
-              SurveyorLocationFields(surveyor: _surveyor, location: _location),
+              InputDecorator(
+                decoration: InputDecoration(
+                  border: const OutlineInputBorder(),
+                  labelText: 'Registrado a nombre de',
+                  helperText: inCharge || widget.existing != null
+                      ? 'Quien se hizo cargo del TUC'
+                      : 'Nadie se hizo cargo de este TUC todavía '
+                          '(pestaña Relevo)',
+                  prefixIcon: const Icon(Icons.person_outline),
+                ),
+                child: Text(who),
+              ),
             ],
           ),
         ),
       ],
     );
+  }
+
+  String? _kmHint(TucProvider tp) {
+    final list = tp.mileageOf(widget.tuc.id);
+    if (list.isNotEmpty) return 'Último km registrado: ${fmtKm(list.first.km)}';
+    final s = tp.latestHandoverOf(widget.tuc.id)?.startKm;
+    return s == null ? null : 'Km de inicio: ${fmtKm(s)}';
   }
 }

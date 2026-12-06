@@ -6,11 +6,16 @@ const Color kSeedColor = Color(0xFF1565C0);
 const Color kNewColor = Color(0xFF2E7D32);
 const Color kOldColor = Color(0xFFEF6C00);
 
-ThemeData buildAppTheme(Brightness brightness) {
+ThemeData buildAppTheme(
+  Brightness brightness, {
+  Color seed = kSeedColor,
+  String? fontFamily,
+}) {
   return ThemeData(
-    colorSchemeSeed: kSeedColor,
+    colorSchemeSeed: seed,
     brightness: brightness,
     useMaterial3: true,
+    fontFamily: fontFamily,
     appBarTheme: const AppBarTheme(centerTitle: true, elevation: 0),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(

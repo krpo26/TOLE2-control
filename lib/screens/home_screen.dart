@@ -19,12 +19,14 @@ import 'admin/app_logos_screen.dart';
 import 'admin/audit_log_screen.dart';
 import 'admin/backup_screen.dart';
 import 'admin/user_management_screen.dart';
+import 'appearance_settings_screen.dart';
 import 'auth/change_password_screen.dart';
 import 'notification_settings_screen.dart';
 import 'tuc/tuc_form_dialog.dart';
 import 'tuc/tuc_view.dart';
 
 enum _MenuAction {
+  appearance,
   password,
   notifications,
   users,
@@ -80,6 +82,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _onMenu(_MenuAction a) async {
     switch (a) {
+      case _MenuAction.appearance:
+        Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const AppearanceSettingsScreen()));
+        break;
       case _MenuAction.password:
         Navigator.push(context,
             MaterialPageRoute(builder: (_) => const ChangePasswordScreen()));
@@ -167,6 +173,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     child: ListTile(
                         leading: Icon(Icons.lock_outline),
                         title: Text('Cambiar contraseña'))),
+              const PopupMenuItem(
+                  value: _MenuAction.appearance,
+                  child: ListTile(
+                      leading: Icon(Icons.palette_outlined),
+                      title: Text('Tema y letra'))),
               const PopupMenuItem(
                   value: _MenuAction.notifications,
                   child: ListTile(

@@ -226,45 +226,43 @@ class NoveltyFormSheet extends StatefulWidget {
 class _NoveltyFormSheetState extends State<NoveltyFormSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _detail;
-  late final TextEditingController _surveyor;
-  late final TextEditingController _location;
-  late DateTime _date;
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    final e = widget.existing;
-    final survey = context.read<SurveyProvider>();
-    _detail = TextEditingController(text: e?.detail ?? '');
-    _surveyor = TextEditingController(text: e?.surveyor ?? survey.surveyor);
-    _location = TextEditingController(text: e?.location ?? survey.location);
-    _date = e?.date ?? DateTime.now();
+    _detail = TextEditingController(text: widget.existing?.detail ?? '');
   }
 
   @override
   void dispose() {
     _detail.dispose();
-    _surveyor.dispose();
-    _location.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
-    final actor = context.read<AuthProvider>().username;
+    final auth = context.read<AuthProvider>();
+    final tp = context.read<TucProvider>();
     final survey = context.read<SurveyProvider>();
     final messenger = ScaffoldMessenger.of(context);
-    final saved = await context.read<TucProvider>().saveNovelty(
-          existing: widget.existing,
-          tucId: widget.tuc.id,
-          date: _date,
-          detail: _detail.text,
-          surveyor: _surveyor.text,
-          location: _location.text,
-          actor: actor,
-        );
+    final e = widget.existing;
+    // Fecha, quien releva y dónde se completan solos: la novedad queda a
+    // nombre de quien se hizo cargo del TUC.
+    final surveyorFallback =
+        survey.surveyor.trim().isEmpty ? auth.username : survey.surveyor;
+    final saved = await tp.saveNovelty(
+      existing: e,
+      tucId: widget.tuc.id,
+      date: e?.date ?? DateTime.now(),
+      detail: _detail.text,
+      surveyor: e?.surveyor ??
+          tp.responsibleFor(widget.tuc.id, fallback: surveyorFallback),
+      location: e?.location ??
+          tp.locationFor(widget.tuc.id, fallback: survey.location),
+      actor: auth.username,
+    );
     if (!mounted) return;
     if (saved == null) {
       // Otro registro igual se cargó mientras tanto: no se permiten repetidos.
@@ -276,9 +274,6 @@ class _NoveltyFormSheetState extends State<NoveltyFormSheet> {
       ));
       return;
     }
-    await survey.update(
-        surveyor: _surveyor.text.trim(), location: _location.text.trim());
-    if (!mounted) return;
     Navigator.pop(context);
     messenger.showSnackBar(const SnackBar(
       backgroundColor: kNewColor,
@@ -309,6 +304,12 @@ class _NoveltyFormSheetState extends State<NoveltyFormSheet> {
         NoveltyMatcher.findDuplicate(_detail.text, existingList,
                 editing: widget.existing) !=
             null;
+    final registered =
+        existingList.where((n) => n.id != widget.existing?.id).toList();
+    final muted = Theme.of(context)
+        .textTheme
+        .bodySmall
+        ?.copyWith(color: Theme.of(context).colorScheme.outline);
     return SheetFrame(
       title: widget.existing == null
           ? 'Nueva novedad · ${widget.tuc.label}'
@@ -329,7 +330,7 @@ class _NoveltyFormSheetState extends State<NoveltyFormSheet> {
                 maxLines: 6,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
- border: const OutlineInputBorder(),
+                  border: OutlineInputBorder(),
                   labelText: 'Detalle u observación',
                   alignLabelWithHint: true,
                 ),
@@ -345,10 +346,37 @@ class _NoveltyFormSheetState extends State<NoveltyFormSheet> {
                 editing: widget.existing,
               ),
               const SizedBox(height: 14),
-              DateTimeField(
-                  value: _date, onChanged: (d) => setState(() => _date = d)),
-              const SizedBox(height: 14),
-              SurveyorLocationFields(surveyor: _surveyor, location: _location),
+              Text('Novedades ya registradas (${registered.length})',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              if (registered.isEmpty)
+                Text('Todavía no hay novedades registradas en este TUC.',
+                    style: muted)
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 220),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: registered.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (_, i) {
+                      final n = registered[i];
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(n.detail),
+                            Text(fmtDateTime(n.date), style: muted),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
             ],
           ),
         ),
