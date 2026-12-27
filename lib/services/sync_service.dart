@@ -69,6 +69,7 @@ class SyncService {
     'fuel_logs',
     'mileage_logs',
     'novelties',
+    'base_checks',
   ];
 
   FirebaseFirestore get _fs => FirebaseFirestore.instance;

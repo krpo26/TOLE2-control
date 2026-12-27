@@ -8,14 +8,16 @@ workflows:
       # está armado para Gradle 8.14, AGP 8.11.1, Kotlin 2.2.20).
       flutter: 3.47.4
       java: 17
-      # Grupo de variables seguras (Codemagic → Environment variables →
-      # grupo "keystore_credentials"):
+      # Grupo de variables seguras PROPIO de esta app (Codemagic →
+      # Environment variables → grupo "keystore_tuc"). No se comparte con
+      # Parque Automotor. IMPORTANTE: usar SIEMPRE esta misma firma; si se
+      # cambia, Android obliga a desinstalar la app para poder actualizar:
       #   CM_KEYSTORE            → la keystore .jks codificada en base64
       #   CM_KEYSTORE_PASSWORD   → contraseña de la keystore
       #   CM_KEY_ALIAS           → alias de la clave
       #   CM_KEY_PASSWORD        → contraseña de la clave
       groups:
-        - keystore_credentials
+        - keystore_tuc
       vars:
         PACKAGE_NAME: "com.relevamientotuc.app"
     scripts:
@@ -42,7 +44,7 @@ workflows:
           storeFile=$APP_DIR/android/app/relevamientotuc-release.keystore.jks
           EOF2
           else
-            echo "ERROR: falta CM_KEYSTORE (grupo keystore_credentials). Sin la keystore propia el APK no se puede instalar como actualización."
+            echo "ERROR: falta CM_KEYSTORE (grupo keystore_tuc). Sin la firma fija el APK no se puede instalar como actualización."
             exit 1
           fi
       - name: Obtener dependencias
@@ -64,7 +66,7 @@ workflows:
           fi
           echo ">>> Reintentando sin la validación de versiones..."
           flutter build apk --release --build-number=$BUILD_NUM --android-skip-build-dependency-validation 2>&1 | tee /tmp/build2.log
-      - name: Mostrar firma del APK (SHA-1 para Google Drive)
+      - name: Mostrar firma del APK (SHA-1 para Firebase / Google Drive)
         script: |
           cd $APP_DIR
           APK=$(ls build/app/outputs/flutter-apk/*release*.apk | head -n 1)

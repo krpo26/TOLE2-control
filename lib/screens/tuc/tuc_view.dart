@@ -6,9 +6,12 @@ import '../../models/tuc.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/tuc_provider.dart';
 import '../../widgets/common.dart';
+import 'base_tab.dart';
 import 'fuel_tab.dart';
 import 'handover_tab.dart';
 import 'novelties_tab.dart';
+import 'quota_tab.dart';
+import 'stations_tab.dart';
 import 'tuc_form_dialog.dart';
 
 /// Contenido de la solapa de un TUC: pestañas Relevo (ingreso / egreso),
@@ -59,7 +62,7 @@ class _TucViewState extends State<TucView> with AutomaticKeepAliveClientMixin {
     final inCharge = mine != null && mine.tucId == tuc.id;
 
     return DefaultTabController(
-      length: 3,
+      length: 6,
       child: Column(
         children: [
           Padding(
@@ -104,21 +107,29 @@ class _TucViewState extends State<TucView> with AutomaticKeepAliveClientMixin {
               text: 'Estás a cargo de este TUC.',
             ),
           const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             labelStyle: TextStyle(fontSize: 12),
             unselectedLabelStyle: TextStyle(fontSize: 12),
-            labelPadding: EdgeInsets.symmetric(horizontal: 2),
+            labelPadding: EdgeInsets.symmetric(horizontal: 12),
             tabs: [
               Tab(icon: Icon(Icons.swap_horiz), text: 'Relevo'),
+              Tab(icon: Icon(Icons.warehouse_outlined), text: 'Base'),
               Tab(icon: Icon(Icons.local_gas_station), text: 'Combustible'),
+              Tab(icon: Icon(Icons.stacked_bar_chart), text: 'Cupo'),
               Tab(icon: Icon(Icons.notes), text: 'Novedades'),
+              Tab(icon: Icon(Icons.place_outlined), text: 'Estaciones'),
             ],
           ),
           Expanded(
             child: TabBarView(
               children: [
                 HandoverTab(tuc: tuc),
+                BaseTab(tuc: tuc),
                 FuelTab(tuc: tuc),
+                QuotaTab(tuc: tuc),
                 NoveltiesTab(tuc: tuc),
+                const StationsTab(),
               ],
             ),
           ),

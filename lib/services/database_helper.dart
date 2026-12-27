@@ -2,6 +2,7 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/audit_log.dart';
+import '../models/base_check.dart';
 import '../models/fuel_log.dart';
 import '../models/handover.dart';
 import '../models/mileage_log.dart';
@@ -26,7 +27,7 @@ class DatabaseHelper {
     final path = join(dbPath, 'relevamiento_tuc.db');
     return openDatabase(
       path,
-      version: 4,
+      version: 6,
       onConfigure: (db) async {
         // Para que al borrar un TUC se borren también sus cargas,
         // kilometrajes y novedades (ON DELETE CASCADE).
@@ -55,7 +56,8 @@ class DatabaseHelper {
         number TEXT NOT NULL UNIQUE COLLATE NOCASE,
         brand TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
-        created_by TEXT
+        created_by TEXT,
+        monthly_limit REAL
       )
     ''');
     await db.execute('''
@@ -119,6 +121,7 @@ class DatabaseHelper {
     ''');
     await _createHandovers(db);
     await _createSyncQueue(db);
+    await _createBaseChecks(db);
     await db.execute('CREATE INDEX idx_fuel_tuc ON fuel_logs (tuc_id, date)');
     await db.execute('CREATE INDEX idx_km_tuc ON mileage_logs (tuc_id, date)');
     await db.execute('CREATE INDEX idx_nov_tuc ON novelties (tuc_id, date)');
@@ -138,6 +141,33 @@ class DatabaseHelper {
       await db.execute(
           "ALTER TABLE fuel_logs ADD COLUMN station TEXT NOT NULL DEFAULT ''");
     }
+    if (oldVersion < 5) {
+      // Tope mensual de combustible por TUC.
+      await db.execute('ALTER TABLE tucs ADD COLUMN monthly_limit REAL');
+    }
+    if (oldVersion < 6) await _createBaseChecks(db);
+  }
+
+  /// Controles de TUC en base (km, aceite, combustible, novedad).
+  Future<void> _createBaseChecks(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS base_checks (
+        id TEXT PRIMARY KEY,
+        tuc_id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        km INTEGER NOT NULL,
+        oil TEXT NOT NULL DEFAULT '',
+        fuel TEXT NOT NULL DEFAULT '',
+        novelty TEXT NOT NULL DEFAULT '',
+        created_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_by TEXT,
+        updated_at TEXT,
+        FOREIGN KEY (tuc_id) REFERENCES tucs (id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_base_tuc ON base_checks (tuc_id, date)');
   }
 
   /// Cola de cambios locales pendientes de subir a la nube.
@@ -259,7 +289,8 @@ class DatabaseHelper {
       'handovers',
       'fuel_logs',
       'mileage_logs',
-      'novelties'
+      'novelties',
+      'base_checks'
     ]) {
       final rows = await db.query(t,
           columns: ['id'], where: 'tuc_id = ?', whereArgs: [id]);
@@ -353,6 +384,33 @@ class DatabaseHelper {
     await _enqueue('novelties', id, 'del');
   }
 
+  // ------------------------- Control en base --------------------------
+
+  Future<List<BaseCheck>> getBaseChecks(String tucId) async {
+    final db = await database;
+    final rows = await db.query('base_checks',
+        where: 'tuc_id = ?', whereArgs: [tucId], orderBy: 'date DESC');
+    return rows.map(BaseCheck.fromMap).toList();
+  }
+
+  Future<void> insertBaseCheck(BaseCheck c) async {
+    final db = await database;
+    await db.insert('base_checks', c.toMap());
+    await _enqueue('base_checks', c.id, 'up');
+  }
+
+  Future<void> updateBaseCheck(BaseCheck c) async {
+    final db = await database;
+    await db.update('base_checks', c.toMap(), where: 'id = ?', whereArgs: [c.id]);
+    await _enqueue('base_checks', c.id, 'up');
+  }
+
+  Future<void> deleteBaseCheck(String id) async {
+    final db = await database;
+    await db.delete('base_checks', where: 'id = ?', whereArgs: [id]);
+    await _enqueue('base_checks', id, 'del');
+  }
+
   // -------------------------- Relevos (ingreso/egreso) --------------------
 
   Future<List<Handover>> getHandovers(String tucId) async {
@@ -391,6 +449,7 @@ class DatabaseHelper {
     'fuel_logs',
     'mileage_logs',
     'novelties',
+    'base_checks',
     'audit_logs',
   ];
 
@@ -559,6 +618,7 @@ class DatabaseHelper {
     'fuel_logs',
     'mileage_logs',
     'novelties',
+    'base_checks',
     'audit_logs',
   ];
 

@@ -1,7 +1,7 @@
 name: relevamiento_tuc
 description: "Relevamiento de TUC: combustible, kilometraje y novedades, con administrador y usuarios."
 publish_to: 'none'
-version: 1.4.3+8
+version: 1.7.0+12
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -53,6 +53,7 @@ dependencies:
   extension_google_sign_in_as_googleapis_auth: ^2.0.12
 
   # Nube compartida (Firebase): todos los celulares se conectan al admin
+  url_launcher: ^6.3.0
   firebase_core: ^3.6.0
   firebase_auth: ^5.3.1
   cloud_firestore: ^5.4.4

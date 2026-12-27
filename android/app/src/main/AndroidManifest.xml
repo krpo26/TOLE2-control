@@ -13,6 +13,18 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
 
+    <!-- Abrir Google Maps (https) y el teléfono desde la lista de estaciones. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL"/>
+            <data android:scheme="tel"/>
+        </intent>
+    </queries>
+
     <!-- allowBackup=false: la base de datos de la app NO se copia a la
          nube de Google ni se puede extraer con adb backup. -->
     <application

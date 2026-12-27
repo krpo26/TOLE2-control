@@ -13,6 +13,7 @@ import '../../widgets/common.dart';
 import '../../widgets/entry_sheet.dart';
 import '../../widgets/start_info_card.dart';
 import 'mileage_tab.dart';
+import 'stations_tab.dart';
 
 /// Un renglón de la lista: una carga de combustible (con su kilometraje y
 /// estación) o un kilometraje suelto cargado antes de unir las pestañas.
@@ -358,6 +359,24 @@ class _FuelFormSheetState extends State<FuelFormSheet> {
       if (!ok || !mounted) return;
     }
 
+    // Aviso si con esta carga se supera el tope mensual (no bloquea).
+    final limit = tp.monthlyLimitOf(widget.tuc.id);
+    final newLiters = parseDecimal(_liters.text)!;
+    if (limit != null && limit > 0) {
+      final already = tp.fuelMonthTotal(widget.tuc.id, _date,
+          excludeId: widget.existing?.id);
+      if (already + newLiters > limit) {
+        final ok = await confirmDialog(context,
+            title: 'Supera el tope mensual',
+            message: 'Este mes ya se cargaron ${fmtLiters(already)} de '
+                '${fmtLiters(limit)}. Con esta carga serían '
+                '${fmtLiters(already + newLiters)}, ${fmtLiters(already + newLiters - limit)} '
+                'más que el tope. ¿Guardar igual?',
+            confirmLabel: 'Guardar igual');
+        if (!ok || !mounted) return;
+      }
+    }
+
     setState(() => _saving = true);
     await tp.saveFuel(
       existing: widget.existing,
@@ -446,10 +465,20 @@ class _FuelFormSheetState extends State<FuelFormSheet> {
               TextFormField(
                 controller: _station,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  border: const OutlineInputBorder(),
                   labelText: 'Estación de servicio',
-                  prefixIcon: Icon(Icons.local_gas_station),
+                  prefixIcon: const Icon(Icons.local_gas_station),
+                  suffixIcon: IconButton(
+                    tooltip: 'Elegir de la lista',
+                    icon: const Icon(Icons.list_alt),
+                    onPressed: () async {
+                      final s = await pickStation(context);
+                      if (s != null) {
+                        setState(() => _station.text = s.displayName);
+                      }
+                    },
+                  ),
                 ),
                 validator: (v) => (v == null || v.trim().isEmpty)
                     ? 'Escribí la estación de servicio'

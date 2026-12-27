@@ -51,8 +51,15 @@ service cloud.firestore {
     }
     match /mileage_logs/{id} {
       allow read: if active();
-      allow create: if has('perm_mileage_add') || has('perm_fuel_add');
-      allow update: if has('perm_mileage_edit') || has('perm_fuel_edit');
+      allow create: if has('perm_mileage_add') || has('perm_fuel_add') || has('perm_base_add');
+      allow update: if has('perm_mileage_edit') || has('perm_fuel_edit') || has('perm_base_edit');
+      allow delete: if isAdmin();
+    }
+    // Controles de TUC en base (km, aceite, combustible, novedad).
+    match /base_checks/{id} {
+      allow read: if active();
+      allow create: if has('perm_base_add');
+      allow update: if has('perm_base_edit');
       allow delete: if isAdmin();
     }
     match /novelties/{id} {
