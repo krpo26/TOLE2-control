@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/fuel_log.dart';
-import '../models/base_check.dart';
 import '../models/handover.dart';
 import '../services/sync_service.dart';
 import '../utils/quota.dart';
@@ -35,7 +34,6 @@ class TucProvider extends ChangeNotifier {
   final Map<String, List<MileageLog>> _mileage = {};
   final Map<String, List<Novelty>> _novelties = {};
   final Map<String, List<Handover>> _handovers = {};
-  final Map<String, List<BaseCheck>> _baseChecks = {};
   List<Handover> _openHandovers = [];
 
   List<Tuc> get tucs => _tucs;
@@ -52,11 +50,6 @@ class TucProvider extends ChangeNotifier {
   List<FuelLog> fuelOf(String tucId) => _fuel[tucId] ?? const [];
   List<MileageLog> mileageOf(String tucId) => _mileage[tucId] ?? const [];
   List<Novelty> noveltiesOf(String tucId) => _novelties[tucId] ?? const [];
-
-  List<BaseCheck> baseChecksOf(String tucId) => _baseChecks[tucId] ?? const [];
-
-  /// Un TUC está en base cuando nadie se hizo cargo de él (sin relevo abierto).
-  bool isInBase(String tucId) => openHandoverOf(tucId) == null;
 
   List<Handover> handoversOf(String tucId) => _handovers[tucId] ?? const [];
 
@@ -102,7 +95,6 @@ class TucProvider extends ChangeNotifier {
       ..._mileage.keys,
       ..._novelties.keys,
       ..._handovers.keys,
-      ..._baseChecks.keys,
     };
     await load();
     for (final id in ids) {
@@ -131,7 +123,6 @@ class TucProvider extends ChangeNotifier {
     _mileage[tucId] = await _db.getMileage(tucId);
     _novelties[tucId] = await _db.getNovelties(tucId);
     _handovers[tucId] = await _db.getHandovers(tucId);
-    _baseChecks[tucId] = await _db.getBaseChecks(tucId);
     _openHandovers = await _db.getOpenHandovers();
     notifyListeners();
   }
@@ -183,80 +174,6 @@ class TucProvider extends ChangeNotifier {
     return null;
   }
 
-  // ---------------------------- Control en base --------------------------
-
-  /// Guarda un control en base. El kilometraje también queda como registro
-  /// de kilometraje (mismo id). Las novedades se guardan siempre: sirven
-  /// para ver si se repiten.
-  Future<void> saveBaseCheck({
-    BaseCheck? existing,
-    required String tucId,
-    required DateTime date,
-    required int km,
-    required String oil,
-    required String fuel,
-    required String novelty,
-    required String actor,
-  }) async {
-    final now = DateTime.now();
-    final id = existing?.id ?? _uuid.v4();
-    final check = BaseCheck(
-      id: id,
-      tucId: tucId,
-      date: date,
-      km: km,
-      oil: oil,
-      fuel: fuel,
-      novelty: novelty.trim(),
-      createdBy: existing?.createdBy ?? actor,
-      createdAt: existing?.createdAt ?? now,
-      updatedBy: existing == null ? null : actor,
-      updatedAt: existing == null ? null : now,
-    );
-    if (existing == null) {
-      await _db.insertBaseCheck(check);
-    } else {
-      await _db.updateBaseCheck(check);
-    }
-    final twinExists = (await _db.getMileage(tucId)).any((m) => m.id == id);
-    final m = MileageLog(
-      id: id,
-      tucId: tucId,
-      date: date,
-      km: km,
-      surveyor: actor,
-      location: 'Base',
-      createdBy: existing?.createdBy ?? actor,
-      createdAt: existing?.createdAt ?? now,
-      updatedBy: existing == null ? null : actor,
-      updatedAt: existing == null ? null : now,
-    );
-    if (twinExists) {
-      await _db.updateMileage(m);
-    } else {
-      await _db.insertMileage(m);
-    }
-    await AuditService.log(
-        actor: actor,
-        action: existing == null ? 'controló en base' : 'modificó control en base de',
-        entityType: 'Control en base',
-        entityLabel: '${_labelOf(tucId)} · ${fmtKm(km)}');
-    await loadTuc(tucId);
-  }
-
-  Future<void> deleteBaseCheck(BaseCheck c, {required String actor}) async {
-    await _db.deleteBaseCheck(c.id);
-    if ((await _db.getMileage(c.tucId)).any((m) => m.id == c.id)) {
-      await _db.deleteMileage(c.id);
-    }
-    await AuditService.log(
-        actor: actor,
-        action: 'eliminó control en base de',
-        entityType: 'Control en base',
-        entityLabel: _labelOf(c.tucId));
-    await loadTuc(c.tucId);
-  }
-
   /// Tope mensual de litros del TUC (null = sin tope).
   double? monthlyLimitOf(String tucId) {
     for (final t in _tucs) {
@@ -298,7 +215,6 @@ class TucProvider extends ChangeNotifier {
     _mileage.remove(tuc.id);
     _novelties.remove(tuc.id);
     _handovers.remove(tuc.id);
-    _baseChecks.remove(tuc.id);
     await AuditService.log(
         actor: actor,
         action: 'eliminó (con todos sus datos)',

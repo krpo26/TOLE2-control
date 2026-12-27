@@ -18,8 +18,6 @@ const String kPermFuelAdd = 'perm_fuel_add';
 const String kPermFuelEdit = 'perm_fuel_edit';
 const String kPermMileageAdd = 'perm_mileage_add';
 const String kPermMileageEdit = 'perm_mileage_edit';
-const String kPermBaseAdd = 'perm_base_add';
-const String kPermBaseEdit = 'perm_base_edit';
 const String kPermNotesAdd = 'perm_notes_add';
 const String kPermNotesEdit = 'perm_notes_edit';
 
@@ -34,10 +32,6 @@ const List<PermissionDef> kPermissionDefs = [
   PermissionDef(kPermFuelEdit, 'Combustible y kilometraje',
       'Modificar combustible y kilometraje',
       'Corregir cargas ya registradas.'),
-  PermissionDef(kPermBaseAdd, 'Control en base', 'Cargar controles en base',
-      'Registrar el control de un TUC en base (km, aceite, combustible, novedad).'),
-  PermissionDef(kPermBaseEdit, 'Control en base', 'Modificar controles en base',
-      'Corregir controles en base ya registrados.'),
   PermissionDef(kPermNotesAdd, 'Novedades y observaciones',
       'Cargar novedades', 'Agregar novedades y observaciones nuevas.'),
   PermissionDef(kPermNotesEdit, 'Novedades y observaciones',
