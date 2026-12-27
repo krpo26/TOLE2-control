@@ -27,6 +27,11 @@ contraseñas con PBKDF2, sesión en almacenamiento seguro, build en Codemagic).
      **deja automáticamente** (también hay un botón *Dejar TUC* arriba de la pantalla). Si alguien ya estaba a
      cargo de ese TUC en este celular, se cierra su relevo. El administrador no tiene el bloqueo y puede
      cerrar un relevo abierto. Queda el historial de relevos.
+   - **Base:** control de los TUC que están **en base** (un TUC está en base cuando nadie se hizo cargo de él). Se carga
+     **kilometraje**, **aceite** (Máximo / Medio / Regular / Mínimo), **combustible** (Lleno / 3/4 / Medio / 1/4 / Mínimo) y una
+     **novedad** opcional. Las novedades quedan registradas y la app marca **SE REPITE** (con cuántos controles) cuando una
+     novedad igual o parecida ya figuraba, y arriba lista las que se repiten. Si el TUC está fuera de base solo se ve el historial.
+     Permiso propio en *Usuarios y permisos*: «Control en base».
    - **Combustible:** una sola pestaña para combustible y kilometraje. Cada carga lleva **cantidad de litros**,
      **kilómetros** y **estación de servicio**, más fecha y hora, y queda **a nombre de quien se hizo cargo del TUC**
      (no se escribe). Arriba muestra el combustible y los km de inicio, litros del mes, total cargado, último
